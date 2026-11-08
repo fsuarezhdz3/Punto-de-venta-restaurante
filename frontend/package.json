@@ -63,6 +63,7 @@
   },
   "private": true,
   "devDependencies": {
+    "eas-cli": "^27.5.0",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0"
   }
