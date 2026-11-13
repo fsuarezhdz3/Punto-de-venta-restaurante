@@ -10,7 +10,13 @@ const {
   actualizarPreciosMasivo,
   getMenuDiseno,
   guardarMenuDiseno,
+  getPreciosConfig,
+  actualizarPreciosConfig,
 } = require('../controllers/alimentosController');
+
+// Configuración global de precios de paquetes y guisado
+router.get('/precios-config', getPreciosConfig);
+router.put('/precios-config', actualizarPreciosConfig);
 
 // GET /api/alimentos/menu-diseno - Consultar diseño y plantilla guardada
 router.get('/menu-diseno', getMenuDiseno);
