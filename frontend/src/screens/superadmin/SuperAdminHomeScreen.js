@@ -1133,23 +1133,49 @@ export default function SuperAdminHomeScreen() {
     );
   };
 
-  // Guardar cambios del Menú del Día en backend
+  // Guardar cambios del Menú del Día en backend (actualizando SOLO los IDs pertenecientes al Menú del Día)
   const handleGuardarMenuDelDia = async () => {
-    const idsDisponibles = Object.keys(comidasSeleccionadasMenuDia)
-      .filter((id) => comidasSeleccionadasMenuDia[id])
-      .map(Number);
+    const itemsMenuDia = catalogoAlimentos.filter((a) => esTipoMenuDia(a));
+    const idsActivar = itemsMenuDia
+      .filter((item) => Boolean(comidasSeleccionadasMenuDia[item.id]))
+      .map((item) => Number(item.id));
+    const idsDesactivar = itemsMenuDia
+      .filter((item) => !comidasSeleccionadasMenuDia[item.id])
+      .map((item) => Number(item.id));
 
     try {
-      const res = await fetch(`${API_URL}/alimentos/menu-del-dia`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idsDisponibles }),
-      });
+      let ok = true;
 
-      if (res.ok) {
+      if (idsDesactivar.length > 0) {
+        const resOff = await fetch(`${API_URL}/alimentos/bulk-update-precios`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ids: idsDesactivar,
+            modificar_estado: true,
+            nuevo_estado: 0,
+          }),
+        });
+        if (!resOff.ok) ok = false;
+      }
+
+      if (ok && idsActivar.length > 0) {
+        const resOn = await fetch(`${API_URL}/alimentos/bulk-update-precios`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ids: idsActivar,
+            modificar_estado: true,
+            nuevo_estado: 1,
+          }),
+        });
+        if (!resOn.ok) ok = false;
+      }
+
+      if (ok) {
         Alert.alert(
           '¡Menú del Día Guardado! 🍽️',
-          `Se configuraron ${idsDisponibles.length} comidas como disponibles (Estado 1) para el menú del día.`
+          `Se configuraron ${idsActivar.length} platillos como disponibles (Estado 1) para el menú del día.`
         );
         setVistaMenuModo('menu_dia_ver');
         cargarCatalogoAlimentos();
