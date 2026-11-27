@@ -23,8 +23,19 @@ export default function DesayunosView({ onVolverMenu }) {
   const cardWidthResponsive = width > 900 ? '48.8%' : '100%';
   const { selectedMesa, setActiveTab, showSuccessNotification, showSinMesaModal, user } = useContext(MeseroContext);
 
-  // Lista de formularios de paquetes (Paquete 1, Paquete 2, ...)
-  const [paquetes, setPaquetes] = useState([]);
+  // Lista de formularios de paquetes (inicia con 1 formulario por defecto al entrar)
+  const [paquetes, setPaquetes] = useState(() => [
+    {
+      id: Date.now(),
+      numPaquete: 1,
+      desayuno: null,
+      guarnicion1: null,
+      guarnicion2: null,
+      bebida: null,
+      extras: [],
+      comentarios: '',
+    },
+  ]);
 
   // Catálogos desde la BD
   const [loading, setLoading] = useState(false);
@@ -113,6 +124,25 @@ export default function DesayunosView({ onVolverMenu }) {
       numPaquete: idx + 1,
     }));
     setPaquetes(reordenados);
+  };
+
+  // Duplicar un paquete con todas sus selecciones y comentarios
+  const handleDuplicarPaquete = (paquete) => {
+    const copia = {
+      ...paquete,
+      id: Date.now() + Math.floor(Math.random() * 10000),
+      extras: Array.isArray(paquete.extras) ? [...paquete.extras] : [],
+    };
+    setPaquetes((prev) => {
+      const idx = prev.findIndex((p) => p.id === paquete.id);
+      const nuevaLista = [...prev];
+      if (idx >= 0) {
+        nuevaLista.splice(idx + 1, 0, copia);
+      } else {
+        nuevaLista.push(copia);
+      }
+      return nuevaLista.map((p, i) => ({ ...p, numPaquete: i + 1 }));
+    });
   };
 
   // Abrir Bottom Sheet para un campo específico
@@ -356,13 +386,24 @@ export default function DesayunosView({ onVolverMenu }) {
               <View style={styles.packageHeaderRow}>
                 <Text style={styles.packageHeaderTitle}>Paquete {p.numPaquete}: ${obtenerPrecioBasePaquete(p)}</Text>
 
-                <TouchableOpacity
-                  style={styles.deleteXButton}
-                  onPress={() => handleEliminarPaquete(p.id)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#FFFFFF" />
-                </TouchableOpacity>
+                <View style={styles.headerActionsRow}>
+                  <TouchableOpacity
+                    style={styles.duplicateButton}
+                    onPress={() => handleDuplicarPaquete(p)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="copy-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                    <Text style={styles.duplicateButtonText}>Duplicar</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.deleteXButton}
+                    onPress={() => handleEliminarPaquete(p.id)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
               </View>
 
               <View style={styles.packageBody}>
@@ -742,6 +783,25 @@ const styles = StyleSheet.create({
   packageHeaderTitle: {
     fontSize: 16,
     fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  duplicateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0D9488',
+    height: 28,
+    paddingHorizontal: 9,
+    borderRadius: 6,
+    justifyContent: 'center',
+  },
+  duplicateButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   deleteXButton: {

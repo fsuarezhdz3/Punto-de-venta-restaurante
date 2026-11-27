@@ -22,6 +22,12 @@ export default function MeseroFooter() {
       iconInactive: 'receipt-outline',
     },
     {
+      key: 'comandas',
+      label: 'Comandas',
+      iconActive: 'restaurant',
+      iconInactive: 'restaurant-outline',
+    },
+    {
       key: 'mesas',
       label: 'Mesas',
       iconActive: 'grid',

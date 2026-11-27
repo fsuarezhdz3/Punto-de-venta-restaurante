@@ -123,7 +123,7 @@ export default function AdminHomeScreen() {
   const [loadingAlimentos, setLoadingAlimentos] = useState(false);
   const [vistaMenuModo, setVistaMenuModo] = useState('menu_dia_ver'); // 'menu_dia_ver' (default) | 'menu_dia_editar' | 'catalogo'
   const [catFiltroMenu, setCatFiltroMenu] = useState('Todas'); // 'Todas' | 'Comida' | 'Desayuno' | 'Antojito' | 'Bebida' | 'Entrada'
-  const [catFiltroMenuDia, setCatFiltroMenuDia] = useState('Desayunos'); // 'Desayunos' | 'Comida' | 'Entradas' | 'Aguas' | 'Guarniciones' | 'Postres'
+  const [catFiltroMenuDia, setCatFiltroMenuDia] = useState('Comida'); // 'Comida' | 'Entradas' | 'Aguas' | 'Guarniciones' | 'Postres'
 
   // Helper para verificar si un alimento o tipo pertenece al menú del día configurable
   const esTipoMenuDia = (itemOrTipo = '', optionalItem = null) => {
@@ -132,7 +132,6 @@ export default function AdminHomeScreen() {
     const t = (tipoStr || '').toLowerCase();
     const esValido = (
       t === 'comida' || t === 'comidas' ||
-      t === 'desayuno' || t === 'desayunos' ||
       t === 'entrada' || t === 'entradas' ||
       t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' || t === 'litro' || t === 'litros' ||
       t.includes('guarnic') ||
@@ -173,7 +172,6 @@ export default function AdminHomeScreen() {
 
     if (!cat || cat === 'Todas') return true;
     const catLower = cat.toLowerCase();
-    if (catLower === 'desayunos' || catLower === 'desayuno') return t === 'desayuno' || t === 'desayunos';
     if (catLower === 'comida' || catLower === 'comidas') return t === 'comida' || t === 'comidas';
     if (catLower === 'entradas' || catLower === 'entrada') return t === 'entrada' || t === 'entradas';
     if (catLower === 'aguas' || catLower === 'bebidas' || catLower === 'bebida') return esBebida;
@@ -190,6 +188,60 @@ export default function AdminHomeScreen() {
   const searchMenuDiaRef = useRef(null);
   const searchCatalogoRef = useRef(null);
   const [comidasSeleccionadasMenuDia, setComidasSeleccionadasMenuDia] = useState({});
+  const [modalSalirMenuDiaVisible, setModalSalirMenuDiaVisible] = useState(false);
+  const accionPendienteMenuDiaRef = useRef(null);
+
+  const construirMapaMenuDiaGuardado = (catalogo = alimentosCat) => {
+    const mapa = {};
+    (catalogo || [])
+      .filter((a) => esTipoMenuDia(a))
+      .forEach((c) => {
+        if (Number(c.estado) === 1) {
+          mapa[c.id] = true;
+        }
+      });
+    return mapa;
+  };
+
+  const hayCambiosSinGuardarMenuDia = () => {
+    if (activeTab !== 'alimentos' || vistaMenuModo !== 'menu_dia_editar') return false;
+    const guardado = construirMapaMenuDiaGuardado(alimentosCat);
+    const idsGuardados = Object.keys(guardado).filter((id) => guardado[id]).map(String).sort();
+    const idsActuales = Object.keys(comidasSeleccionadasMenuDia)
+      .filter((id) => comidasSeleccionadasMenuDia[id])
+      .map(String)
+      .sort();
+    if (idsGuardados.length !== idsActuales.length) return true;
+    for (let i = 0; i < idsGuardados.length; i++) {
+      if (idsGuardados[i] !== idsActuales[i]) return true;
+    }
+    return false;
+  };
+
+  const ejecutarConConfirmacionMenuDia = (accion) => {
+    if (hayCambiosSinGuardarMenuDia()) {
+      accionPendienteMenuDiaRef.current = accion;
+      setModalSalirMenuDiaVisible(true);
+    } else {
+      accion();
+    }
+  };
+
+  const confirmarSalirSinGuardarMenuDia = () => {
+    setComidasSeleccionadasMenuDia(construirMapaMenuDiaGuardado(alimentosCat));
+    setBusquedaMenuDia('');
+    setModalSalirMenuDiaVisible(false);
+    const accion = accionPendienteMenuDiaRef.current;
+    accionPendienteMenuDiaRef.current = null;
+    if (typeof accion === 'function') {
+      accion();
+    }
+  };
+
+  const cancelarSalirSinGuardarMenuDia = () => {
+    accionPendienteMenuDiaRef.current = null;
+    setModalSalirMenuDiaVisible(false);
+  };
 
   // Modal Crear / Editar Alimento
   const [alimentoModalVisible, setAlimentoModalVisible] = useState(false);
@@ -261,16 +313,23 @@ export default function AdminHomeScreen() {
         setModalCorteRequeridoVisible(false);
         return true;
       }
+      if (modalSalirMenuDiaVisible) {
+        cancelarSalirSinGuardarMenuDia();
+        return true;
+      }
 
       // 2. Si está en pestaña alimentos pero no en vista principal de menú del día
       if (activeTab === 'alimentos' && vistaMenuModo !== 'menu_dia_ver') {
-        setVistaMenuModo('menu_dia_ver');
+        ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'));
         return true;
       }
 
       // 3. Si está en otra pestaña que no sea comandas, regresar a comandas
       if (activeTab !== 'comandas') {
-        setActiveTab('comandas');
+        ejecutarConConfirmacionMenuDia(() => {
+          setVistaMenuModo('menu_dia_ver');
+          setActiveTab('comandas');
+        });
         return true;
       }
 
@@ -299,8 +358,11 @@ export default function AdminHomeScreen() {
     modalMovimientoVisible,
     modalCerrarCorteVisible,
     modalCorteRequeridoVisible,
+    modalSalirMenuDiaVisible,
     activeTab,
     vistaMenuModo,
+    comidasSeleccionadasMenuDia,
+    alimentosCat,
   ]);
 
   // Cargar comanda global, catálogo, precios globales y corte de caja periódicamente
@@ -1699,7 +1761,7 @@ export default function AdminHomeScreen() {
               {vistaMenuModo === 'menu_dia_ver'
                 ? 'Platillos disponibles para los meseros el día de hoy'
                 : vistaMenuModo === 'menu_dia_editar'
-                ? 'Busca y activa platillos (Desayunos, Comida, Entradas, Aguas, Guarniciones, Postres) en el Menú del Día'
+                ? 'Busca y activa platillos (Comida, Entradas, Aguas, Guarniciones, Postres) en el Menú del Día'
                 : 'Catálogo completo y creación de nuevos platillos'}
             </Text>
           </View>
@@ -1714,7 +1776,7 @@ export default function AdminHomeScreen() {
                 ? styles.btnMenuAccionActive
                 : styles.btnMenuAccionInactive
             ]}
-            onPress={() => setVistaMenuModo('menu_dia_ver')}
+            onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'))}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -1742,7 +1804,7 @@ export default function AdminHomeScreen() {
                 ? styles.btnMenuAccionActive
                 : styles.btnMenuAccionInactive
             ]}
-            onPress={() => setVistaMenuModo('catalogo')}
+            onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('catalogo'))}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -1790,7 +1852,11 @@ export default function AdminHomeScreen() {
                     styles.btnBotonEntrarEditarMenu,
                     isMobile && styles.btnBotonEntrarEditarMenuMobile
                   ]}
-                  onPress={() => setVistaMenuModo('menu_dia_editar')}
+                  onPress={() => {
+                    setComidasSeleccionadasMenuDia(construirMapaMenuDiaGuardado(alimentosCat));
+                    setBusquedaMenuDia('');
+                    setVistaMenuModo('menu_dia_editar');
+                  }}
                   activeOpacity={0.85}
                 >
                   <Ionicons name="pencil-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -1804,7 +1870,6 @@ export default function AdminHomeScreen() {
             {/* SELECTOR DE CATEGORÍAS DEL MENÚ DEL DÍA */}
             <View style={styles.catFiltrosWrapContainer}>
               {[
-                { id: 'Desayunos', label: 'Desayunos' },
                 { id: 'Comida', label: 'Comida' },
                 { id: 'Entradas', label: 'Entradas' },
                 { id: 'Aguas', label: 'Aguas / Bebidas' },
@@ -1865,7 +1930,6 @@ export default function AdminHomeScreen() {
             {/* SELECTOR DE CATEGORÍAS EN EDICIÓN DEL MENÚ DEL DÍA */}
             <View style={styles.catFiltrosWrapContainer}>
               {[
-                { id: 'Desayunos', label: 'Desayunos' },
                 { id: 'Comida', label: 'Comida' },
                 { id: 'Entradas', label: 'Entradas' },
                 { id: 'Aguas', label: 'Aguas / Bebidas' },
@@ -2000,7 +2064,7 @@ export default function AdminHomeScreen() {
               <View style={styles.guardarCancelarMenuRow}>
                 <TouchableOpacity
                   style={styles.btnCancelarEdicionMenu}
-                  onPress={() => setVistaMenuModo('menu_dia_ver')}
+                  onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'))}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.btnCancelarEdicionMenuText}>Volver</Text>
@@ -2428,7 +2492,15 @@ export default function AdminHomeScreen() {
                   <TouchableOpacity
                     key={item.key}
                     style={[styles.sidebarNavItem, isActive && styles.sidebarNavItemActive]}
-                    onPress={() => setActiveTab(item.key)}
+                    onPress={() => {
+                      if (item.key === activeTab) return;
+                      ejecutarConConfirmacionMenuDia(() => {
+                        if (activeTab === 'alimentos' && vistaMenuModo === 'menu_dia_editar') {
+                          setVistaMenuModo('menu_dia_ver');
+                        }
+                        setActiveTab(item.key);
+                      });
+                    }}
                     activeOpacity={0.8}
                   >
                     <Ionicons
@@ -2445,7 +2517,11 @@ export default function AdminHomeScreen() {
               })}
             </View>
 
-            <TouchableOpacity style={styles.sidebarLogoutButton} onPress={logout} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.sidebarLogoutButton}
+              onPress={() => ejecutarConConfirmacionMenuDia(() => logout())}
+              activeOpacity={0.7}
+            >
               <Ionicons name="log-out-outline" size={20} color="#DC2626" style={{ marginRight: 10 }} />
               <Text style={styles.sidebarLogoutText}>Cerrar Sesión</Text>
             </TouchableOpacity>
@@ -2481,7 +2557,11 @@ export default function AdminHomeScreen() {
               </View>
             </View>
 
-            <TouchableOpacity style={styles.logoutButton} onPress={logout} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={() => ejecutarConConfirmacionMenuDia(() => logout())}
+              activeOpacity={0.7}
+            >
               <Ionicons name="log-out-outline" size={20} color="#0D9488" />
             </TouchableOpacity>
           </View>
@@ -2501,7 +2581,13 @@ export default function AdminHomeScreen() {
           <View style={styles.footerNavBar}>
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'comandas' && styles.navItemActive]}
-              onPress={() => setActiveTab('comandas')}
+              onPress={() => {
+                if (activeTab === 'comandas') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'alimentos' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('comandas');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2516,7 +2602,10 @@ export default function AdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'alimentos' && styles.navItemActive]}
-              onPress={() => setActiveTab('alimentos')}
+              onPress={() => {
+                if (activeTab === 'alimentos') return;
+                ejecutarConConfirmacionMenuDia(() => setActiveTab('alimentos'));
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2531,7 +2620,13 @@ export default function AdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'historial' && styles.navItemActive]}
-              onPress={() => setActiveTab('historial')}
+              onPress={() => {
+                if (activeTab === 'historial') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'alimentos' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('historial');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2546,7 +2641,13 @@ export default function AdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'corte' && styles.navItemActive]}
-              onPress={() => setActiveTab('corte')}
+              onPress={() => {
+                if (activeTab === 'corte') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'alimentos' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('corte');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2784,404 +2885,430 @@ export default function AdminHomeScreen() {
       </Modal>
 
       {/* MODAL DE COBRO DE ORDEN */}
-      <Modal visible={cobroModalVisible} transparent animationType="slide">
+      <Modal visible={cobroModalVisible} transparent animationType="slide" onRequestClose={() => setCobroModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.cobroModalCard}>
-            <View style={styles.modalHeaderRow}>
+          <View
+            style={[
+              styles.cobroModalCard,
+              styles.cobroComandaModalCard,
+              isDesktop && styles.cobroComandaModalCardWide,
+            ]}
+          >
+            <View style={styles.cobroModalHeaderCompact}>
               <View>
-                <Text style={styles.modalHeaderTitle}>Cobrar Comanda</Text>
-                <Text style={styles.modalHeaderSub}>
-                  Mesa #{ordenACobrar?.num_mesa} • Orden #{ordenACobrar?.num_orden}
+                <Text style={styles.cobroModalTitleCompact}>Cobrar Comanda</Text>
+                <Text style={styles.cobroModalSubCompact}>
+                  {Number(ordenACobrar?.num_mesa) >= 100
+                    ? `Para llevar #${ordenACobrar?.num_mesa}`
+                    : `Mesa #${ordenACobrar?.num_mesa}`}{' '}
+                  • Orden #{ordenACobrar?.num_orden}
                 </Text>
               </View>
 
-              <TouchableOpacity onPress={() => setCobroModalVisible(false)}>
-                <Ionicons name="close-circle-outline" size={26} color="#64748B" />
+              <TouchableOpacity onPress={() => setCobroModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close-circle-outline" size={24} color="#64748B" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={{ flexShrink: 1, width: '100%' }}
-              contentContainerStyle={{ paddingBottom: 10 }}
-              showsVerticalScrollIndicator={true}
-              nestedScrollEnabled={true}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.modeToggleRow}>
-              <TouchableOpacity
-                style={[styles.modeToggleBtn, tipoCobro === 'toda' && styles.modeToggleBtnActive]}
-                onPress={() => setTipoCobro('toda')}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.modeToggleText, tipoCobro === 'toda' && styles.modeToggleTextActive]}>
-                  Pagar Toda la Orden
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modeToggleBtn, tipoCobro === 'separado' && styles.modeToggleBtnActive]}
-                onPress={() => setTipoCobro('separado')}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.modeToggleText, tipoCobro === 'separado' && styles.modeToggleTextActive]}>
-                  Pagar por Separado
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {tipoCobro === 'toda' && (
-              <View style={styles.listaSeparadosBox}>
-                <Text style={styles.listaSeparadosTitle}>Platillos en esta comanda (Editar o Cancelar):</Text>
-                <ScrollView style={{ maxHeight: 130 }}>
-                  {ordenACobrar?.items
-                    .filter((item) => Number(item.estado) !== 4)
-                    .map((item) => (
-                      <View key={item.id} style={styles.itemSeparadoRow}>
-                        <Text style={styles.itemSeparadoNombre} numberOfLines={1}>
-                          • {limpiarZona(item.alimento)}
-                        </Text>
-                        <Text style={[styles.itemSeparadoCosto, { marginRight: 8 }]}>${item.costo}.00</Text>
-
-                        <TouchableOpacity
-                          style={styles.btnIconAccionCobro}
-                          onPress={() => abrirModalEditarItemCobro(item)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="pencil-outline" size={16} color="#0284C7" />
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={[styles.btnIconAccionCobro, { marginLeft: 4 }]}
-                          onPress={() => abrirModalEliminarItemCobro(item)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                </ScrollView>
-              </View>
-            )}
-
-            {tipoCobro === 'separado' && (
-              <View style={styles.listaSeparadosBox}>
-                <Text style={styles.listaSeparadosTitle}>Selecciona los platillos a cobrar ahora:</Text>
-                <ScrollView style={{ maxHeight: 140 }}>
-                  {ordenACobrar?.items
-                    .filter((item) => Number(item.estado) !== 4)
-                    .map((item) => {
-                      const isSelected = !!itemsSeleccionadosCobro[item.id];
-                      return (
-                        <View
-                          key={item.id}
-                          style={[styles.itemSeparadoRow, isSelected && styles.itemSeparadoRowSelected]}
-                        >
-                          <TouchableOpacity
-                            style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
-                            onPress={() => toggleItemCobroSeparado(item.id)}
-                            activeOpacity={0.8}
-                          >
-                            <Ionicons
-                              name={isSelected ? 'checkbox' : 'square-outline'}
-                              size={20}
-                              color={isSelected ? '#0D9488' : '#64748B'}
-                              style={{ marginRight: 8 }}
-                            />
-                            <Text style={styles.itemSeparadoNombre} numberOfLines={1}>
-                              {limpiarZona(item.alimento)}
-                            </Text>
-                            <Text style={[styles.itemSeparadoCosto, { marginRight: 8 }]}>${item.costo}.00</Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.btnIconAccionCobro}
-                            onPress={() => abrirModalEditarItemCobro(item)}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="pencil-outline" size={16} color="#0284C7" />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={[styles.btnIconAccionCobro, { marginLeft: 4 }]}
-                            onPress={() => abrirModalEliminarItemCobro(item)}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                </ScrollView>
-              </View>
-            )}
-
-            <View style={styles.totalCobrarBox}>
-              <Text style={styles.totalCobrarLabel}>
-                {tipoCobro === 'toda' ? 'TOTAL A COBRAR:' : 'TOTAL ÍTEMS SELECCIONADOS:'}
-              </Text>
-              <Text style={styles.totalCobrarValue}>${totalModalCalculado}.00</Text>
-            </View>
-
-            <Text style={styles.sectionSubLabel}>Método de Pago:</Text>
-            <View style={styles.metodosPagoRow}>
-              <TouchableOpacity
-                style={[styles.btnMetodoPago, metodoPago === 'efectivo' && styles.btnMetodoPagoActive]}
-                onPress={() => handleCambiarMetodoPago('efectivo')}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="cash-outline"
-                  size={16}
-                  color={metodoPago === 'efectivo' ? '#FFFFFF' : '#475569'}
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={[styles.btnMetodoPagoText, metodoPago === 'efectivo' && styles.btnMetodoPagoTextActive]}>
-                  Efectivo
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.btnMetodoPago, metodoPago === 'tarjeta' && styles.btnMetodoPagoActive]}
-                onPress={() => handleCambiarMetodoPago('tarjeta')}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="card-outline"
-                  size={16}
-                  color={metodoPago === 'tarjeta' ? '#FFFFFF' : '#475569'}
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={[styles.btnMetodoPagoText, metodoPago === 'tarjeta' && styles.btnMetodoPagoTextActive]}>
-                  Tarjeta
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.btnMetodoPago, metodoPago === 'transferencia' && styles.btnMetodoPagoActive]}
-                onPress={() => handleCambiarMetodoPago('transferencia')}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="qr-code-outline"
-                  size={16}
-                  color={metodoPago === 'transferencia' ? '#FFFFFF' : '#475569'}
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={[styles.btnMetodoPagoText, metodoPago === 'transferencia' && styles.btnMetodoPagoTextActive]}>
-                  Transf.
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.btnMetodoPago, metodoPago === 'mixto' && styles.btnMetodoPagoActive]}
-                onPress={() => handleCambiarMetodoPago('mixto')}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="pie-chart-outline"
-                  size={16}
-                  color={metodoPago === 'mixto' ? '#FFFFFF' : '#475569'}
-                  style={{ marginRight: 3 }}
-                />
-                <Text style={[styles.btnMetodoPagoText, metodoPago === 'mixto' && styles.btnMetodoPagoTextActive]}>
-                  Mixto
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {metodoPago === 'efectivo' && (
-              <>
-                <Text style={styles.inputPagaLabel}>Monto recibido ($):</Text>
-                <TextInput
-                  style={styles.inputPagaField}
-                  keyboardType="numeric"
-                  placeholder="0.00"
-                  placeholderTextColor="#94A3B8"
-                  value={montoPaga}
-                  onChangeText={setMontoPaga}
-                />
-
-                <View style={styles.cambioBox}>
-                  <Text style={styles.cambioLabel}>CAMBIO A ENTREGAR:</Text>
-                  <Text style={[styles.cambioValue, cambioModal > 0 ? { color: '#059669' } : { color: '#64748B' }]}>
-                    ${cambioModal.toFixed(2)}
-                  </Text>
-                </View>
-              </>
-            )}
-
-            {metodoPago === 'mixto' && (
-              <View style={styles.mixtoContainer}>
-                {/* Resumen de cobertura */}
-                <View style={styles.mixtoResumenRow}>
-                  <View style={styles.mixtoResumenCol}>
-                    <Text style={styles.mixtoResumenSub}>Total</Text>
-                    <Text style={styles.mixtoResumenVal}>${totalModalCalculado.toFixed(2)}</Text>
-                  </View>
-                  <View style={styles.mixtoResumenCol}>
-                    <Text style={styles.mixtoResumenSub}>Abonado</Text>
-                    <Text style={[styles.mixtoResumenVal, { color: '#0D9488' }]}>${totalAbonadoMixto.toFixed(2)}</Text>
-                  </View>
-                  <View style={styles.mixtoResumenCol}>
-                    <Text style={styles.mixtoResumenSub}>Restante</Text>
-                    <Text style={[styles.mixtoResumenVal, { color: restanteMixto > 0 ? '#DC2626' : '#059669' }]}>
-                      ${restanteMixto.toFixed(2)}
+            <View style={isDesktop ? styles.cobroTwoColBody : styles.cobroSingleColBody}>
+              {/* SECCIÓN IZQUIERDA (O SUPERIOR EN MÓVIL): MODO DE COBRO Y LISTA DE PLATILLOS */}
+              <View style={isDesktop ? styles.cobroColLeft : styles.cobroColFull}>
+                <View style={styles.modeToggleRowCompact}>
+                  <TouchableOpacity
+                    style={[styles.modeToggleBtnCompact, tipoCobro === 'toda' && styles.modeToggleBtnActive]}
+                    onPress={() => setTipoCobro('toda')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.modeToggleTextCompact, tipoCobro === 'toda' && styles.modeToggleTextActive]}>
+                      Pagar Toda la Orden
                     </Text>
-                  </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modeToggleBtnCompact, tipoCobro === 'separado' && styles.modeToggleBtnActive]}
+                    onPress={() => setTipoCobro('separado')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.modeToggleTextCompact, tipoCobro === 'separado' && styles.modeToggleTextActive]}>
+                      Pagar por Separado
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
-                {/* Formulario para registrar un abono */}
-                {restanteMixto > 0 ? (
-                  <View style={styles.mixtoFormBox}>
-                    <Text style={styles.mixtoFormTitle}>Registrar Abono:</Text>
-                    <View style={styles.mixtoMetodoSelectorRow}>
-                      {[
-                        { id: 'efectivo', label: 'Efectivo', icon: 'cash-outline' },
-                        { id: 'tarjeta', label: 'Tarjeta', icon: 'card-outline' },
-                        { id: 'transferencia', label: 'Transf.', icon: 'qr-code-outline' },
-                      ].map((m) => (
-                        <TouchableOpacity
-                          key={m.id}
-                          style={[styles.mixtoChip, abonoMetodo === m.id && styles.mixtoChipActive]}
-                          onPress={() => {
-                            setAbonoMetodo(m.id);
-                            if (m.id !== 'efectivo') setAbonoMontoRecibido('');
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons
-                            name={m.icon}
-                            size={13}
-                            color={abonoMetodo === m.id ? '#FFFFFF' : '#475569'}
-                            style={{ marginRight: 3 }}
-                          />
-                          <Text style={[styles.mixtoChipText, abonoMetodo === m.id && styles.mixtoChipTextActive]}>
-                            {m.label}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
+                {tipoCobro === 'toda' && (
+                  <View style={[styles.listaSeparadosBoxCompact, isDesktop && { flex: 1, marginBottom: 0 }]}>
+                    <Text style={styles.listaSeparadosTitleCompact}>Platillos en esta comanda (Editar o Cancelar):</Text>
+                    <ScrollView
+                      style={{ maxHeight: isDesktop ? 290 : 105 }}
+                      showsVerticalScrollIndicator={true}
+                      nestedScrollEnabled={true}
+                    >
+                      {ordenACobrar?.items
+                        .filter((item) => Number(item.estado) !== 4)
+                        .map((item) => (
+                          <View key={item.id} style={styles.itemSeparadoRowCompact}>
+                            <Text style={styles.itemSeparadoNombreCompact} numberOfLines={1}>
+                              • {limpiarZona(item.alimento || item.entrada || item.bebida || 'Orden')}
+                            </Text>
+                            <Text style={[styles.itemSeparadoCostoCompact, { marginRight: 6 }]}>${item.costo}.00</Text>
 
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.mixtoInputLabel}>Monto a Cubrir ($):</Text>
-                        <TextInput
-                          style={styles.mixtoInput}
-                          keyboardType="numeric"
-                          placeholder={restanteMixto > 0 ? String(restanteMixto) : '0.00'}
-                          placeholderTextColor="#94A3B8"
-                          value={abonoMonto}
-                          onChangeText={setAbonoMonto}
-                        />
-                      </View>
-                      {abonoMetodo === 'efectivo' && (
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.mixtoInputLabel}>Paga con ($):</Text>
-                          <TextInput
-                            style={styles.mixtoInput}
-                            keyboardType="numeric"
-                            placeholder="0.00"
-                            placeholderTextColor="#94A3B8"
-                            value={abonoMontoRecibido}
-                            onChangeText={setAbonoMontoRecibido}
-                          />
-                        </View>
-                      )}
-                    </View>
+                            <TouchableOpacity
+                              style={styles.btnIconAccionCobroCompact}
+                              onPress={() => abrirModalEditarItemCobro(item)}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="pencil-outline" size={14} color="#0284C7" />
+                            </TouchableOpacity>
 
-                    {abonoMetodo === 'efectivo' &&
-                      Number(abonoMontoRecibido) > Number(abonoMonto || restanteMixto) && (
-                        <Text style={styles.mixtoCambioText}>
-                          Cambio: ${(Number(abonoMontoRecibido) - Number(abonoMonto || restanteMixto)).toFixed(2)}
-                        </Text>
-                      )}
+                            <TouchableOpacity
+                              style={[styles.btnIconAccionCobroCompact, { marginLeft: 4 }]}
+                              onPress={() => abrirModalEliminarItemCobro(item)}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                    </ScrollView>
+                  </View>
+                )}
 
-                    {(abonoMetodo === 'tarjeta' || abonoMetodo === 'transferencia') && (
-                      <View style={{ marginTop: 4 }}>
-                        <Text style={styles.mixtoInputLabel}>Ref. / Voucher (opcional):</Text>
-                        <TextInput
-                          style={styles.mixtoInput}
-                          placeholder="Ej. Auth 1234, BBVA, etc."
-                          placeholderTextColor="#94A3B8"
-                          value={abonoReferencia}
-                          onChangeText={setAbonoReferencia}
-                        />
-                      </View>
-                    )}
+                {tipoCobro === 'separado' && (
+                  <View style={[styles.listaSeparadosBoxCompact, isDesktop && { flex: 1, marginBottom: 0 }]}>
+                    <Text style={styles.listaSeparadosTitleCompact}>Selecciona los platillos a cobrar ahora:</Text>
+                    <ScrollView
+                      style={{ maxHeight: isDesktop ? 290 : 115 }}
+                      showsVerticalScrollIndicator={true}
+                      nestedScrollEnabled={true}
+                    >
+                      {ordenACobrar?.items
+                        .filter((item) => Number(item.estado) !== 4)
+                        .map((item) => {
+                          const isSelected = !!itemsSeleccionadosCobro[item.id];
+                          return (
+                            <View
+                              key={item.id}
+                              style={[styles.itemSeparadoRowCompact, isSelected && styles.itemSeparadoRowSelected]}
+                            >
+                              <TouchableOpacity
+                                style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                                onPress={() => toggleItemCobroSeparado(item.id)}
+                                activeOpacity={0.8}
+                              >
+                                <Ionicons
+                                  name={isSelected ? 'checkbox' : 'square-outline'}
+                                  size={18}
+                                  color={isSelected ? '#0D9488' : '#64748B'}
+                                  style={{ marginRight: 6 }}
+                                />
+                                <Text style={styles.itemSeparadoNombreCompact} numberOfLines={1}>
+                                  {limpiarZona(item.alimento || item.entrada || item.bebida || 'Orden')}
+                                </Text>
+                                <Text style={[styles.itemSeparadoCostoCompact, { marginRight: 6 }]}>${item.costo}.00</Text>
+                              </TouchableOpacity>
 
+                              <TouchableOpacity
+                                style={styles.btnIconAccionCobroCompact}
+                                onPress={() => abrirModalEditarItemCobro(item)}
+                                activeOpacity={0.7}
+                              >
+                                <Ionicons name="pencil-outline" size={14} color="#0284C7" />
+                              </TouchableOpacity>
+
+                              <TouchableOpacity
+                                style={[styles.btnIconAccionCobroCompact, { marginLeft: 4 }]}
+                                onPress={() => abrirModalEliminarItemCobro(item)}
+                                activeOpacity={0.7}
+                              >
+                                <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+
+              {/* SECCIÓN DERECHA (O INFERIOR EN MÓVIL): TOTAL, MÉTODO DE PAGO Y BOTÓN CONFIRMAR */}
+              <View style={isDesktop ? styles.cobroColRight : styles.cobroColFull}>
+                <ScrollView
+                  style={{ flexShrink: 1, width: '100%' }}
+                  contentContainerStyle={{ paddingBottom: 4 }}
+                  showsVerticalScrollIndicator={true}
+                  nestedScrollEnabled={true}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <View style={styles.totalCobrarBoxCompact}>
+                    <Text style={styles.totalCobrarLabelCompact}>
+                      {tipoCobro === 'toda' ? 'TOTAL A COBRAR:' : 'TOTAL SELECCIONADO:'}
+                    </Text>
+                    <Text style={styles.totalCobrarValueCompact}>${totalModalCalculado}.00</Text>
+                  </View>
+
+                  <Text style={styles.sectionSubLabelCompact}>Método de Pago:</Text>
+                  <View style={styles.metodosPagoRowCompact}>
                     <TouchableOpacity
-                      style={styles.btnAgregarAbono}
-                      onPress={handleAgregarAbonoMixto}
+                      style={[styles.btnMetodoPagoCompact, metodoPago === 'efectivo' && styles.btnMetodoPagoActive]}
+                      onPress={() => handleCambiarMetodoPago('efectivo')}
                       activeOpacity={0.8}
                     >
-                      <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
-                      <Text style={styles.btnAgregarAbonoText}>+ Agregar Abono</Text>
+                      <Ionicons
+                        name="cash-outline"
+                        size={14}
+                        color={metodoPago === 'efectivo' ? '#FFFFFF' : '#475569'}
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={[styles.btnMetodoPagoTextCompact, metodoPago === 'efectivo' && styles.btnMetodoPagoTextActive]}>
+                        Efectivo
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.btnMetodoPagoCompact, metodoPago === 'tarjeta' && styles.btnMetodoPagoActive]}
+                      onPress={() => handleCambiarMetodoPago('tarjeta')}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="card-outline"
+                        size={14}
+                        color={metodoPago === 'tarjeta' ? '#FFFFFF' : '#475569'}
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={[styles.btnMetodoPagoTextCompact, metodoPago === 'tarjeta' && styles.btnMetodoPagoTextActive]}>
+                        Tarjeta
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.btnMetodoPagoCompact, metodoPago === 'transferencia' && styles.btnMetodoPagoActive]}
+                      onPress={() => handleCambiarMetodoPago('transferencia')}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="qr-code-outline"
+                        size={14}
+                        color={metodoPago === 'transferencia' ? '#FFFFFF' : '#475569'}
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={[styles.btnMetodoPagoTextCompact, metodoPago === 'transferencia' && styles.btnMetodoPagoTextActive]}>
+                        Transf.
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.btnMetodoPagoCompact, metodoPago === 'mixto' && styles.btnMetodoPagoActive]}
+                      onPress={() => handleCambiarMetodoPago('mixto')}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="pie-chart-outline"
+                        size={14}
+                        color={metodoPago === 'mixto' ? '#FFFFFF' : '#475569'}
+                        style={{ marginRight: 3 }}
+                      />
+                      <Text style={[styles.btnMetodoPagoTextCompact, metodoPago === 'mixto' && styles.btnMetodoPagoTextActive]}>
+                        Mixto
+                      </Text>
                     </TouchableOpacity>
                   </View>
-                ) : (
-                  <View style={styles.mixtoCompletadoBox}>
-                    <Ionicons name="checkmark-circle" size={18} color="#059669" style={{ marginRight: 6 }} />
-                    <Text style={styles.mixtoCompletadoText}>Cuenta 100% cubierta y lista para cobrar.</Text>
-                  </View>
-                )}
 
-                {/* Lista de abonos registrados */}
-                {listaPagosMixtos.length > 0 && (
-                  <View style={styles.mixtoListaBox}>
-                    <Text style={styles.mixtoListaTitle}>Desglose de Pagos Registrados:</Text>
-                    {listaPagosMixtos.map((p, index) => (
-                      <View key={index} style={styles.mixtoPagoRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.mixtoPagoMetodo}>
-                            {p.metodo_pago === 'efectivo'
-                              ? '💵 Efectivo'
-                              : p.metodo_pago === 'tarjeta'
-                              ? '💳 Tarjeta'
-                              : '📲 Transferencia'}
-                            {p.referencia ? ` (${p.referencia})` : ''}
-                          </Text>
-                          {p.metodo_pago === 'efectivo' && Number(p.monto_recibido) > Number(p.monto) && (
-                            <Text style={styles.mixtoPagoSub}>
-                              Recibió: ${Number(p.monto_recibido).toFixed(2)} • Cambio: ${Number(p.cambio).toFixed(2)}
-                            </Text>
-                          )}
-                        </View>
-                        <Text style={styles.mixtoPagoMonto}>${Number(p.monto).toFixed(2)}</Text>
-                        <TouchableOpacity
-                          onPress={() => handleRemoverAbonoMixto(index)}
-                          style={styles.btnEliminarAbono}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={15} color="#DC2626" />
-                        </TouchableOpacity>
+                  {metodoPago === 'efectivo' && (
+                    <View style={styles.efectivoCompactRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.inputPagaLabelCompact}>Monto recibido ($):</Text>
+                        <TextInput
+                          style={styles.inputPagaFieldCompact}
+                          keyboardType="numeric"
+                          placeholder="0.00"
+                          placeholderTextColor="#94A3B8"
+                          value={montoPaga}
+                          onChangeText={setMontoPaga}
+                        />
                       </View>
-                    ))}
-                  </View>
-                )}
+
+                      <View style={styles.cambioBoxCompact}>
+                        <Text style={styles.cambioLabelCompact}>CAMBIO:</Text>
+                        <Text style={[styles.cambioValueCompact, cambioModal > 0 ? { color: '#059669' } : { color: '#64748B' }]}>
+                          ${cambioModal.toFixed(2)}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {metodoPago === 'mixto' && (
+                    <View style={styles.mixtoContainerCompact}>
+                      {/* Resumen de cobertura */}
+                      <View style={styles.mixtoResumenRow}>
+                        <View style={styles.mixtoResumenCol}>
+                          <Text style={styles.mixtoResumenSub}>Total</Text>
+                          <Text style={styles.mixtoResumenVal}>${totalModalCalculado.toFixed(2)}</Text>
+                        </View>
+                        <View style={styles.mixtoResumenCol}>
+                          <Text style={styles.mixtoResumenSub}>Abonado</Text>
+                          <Text style={[styles.mixtoResumenVal, { color: '#0D9488' }]}>${totalAbonadoMixto.toFixed(2)}</Text>
+                        </View>
+                        <View style={styles.mixtoResumenCol}>
+                          <Text style={styles.mixtoResumenSub}>Restante</Text>
+                          <Text style={[styles.mixtoResumenVal, { color: restanteMixto > 0 ? '#DC2626' : '#059669' }]}>
+                            ${restanteMixto.toFixed(2)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Formulario para registrar un abono */}
+                      {restanteMixto > 0 ? (
+                        <View style={styles.mixtoFormBox}>
+                          <Text style={styles.mixtoFormTitle}>Registrar Abono:</Text>
+                          <View style={styles.mixtoMetodoSelectorRow}>
+                            {[
+                              { id: 'efectivo', label: 'Efectivo', icon: 'cash-outline' },
+                              { id: 'tarjeta', label: 'Tarjeta', icon: 'card-outline' },
+                              { id: 'transferencia', label: 'Transf.', icon: 'qr-code-outline' },
+                            ].map((m) => (
+                              <TouchableOpacity
+                                key={m.id}
+                                style={[styles.mixtoChip, abonoMetodo === m.id && styles.mixtoChipActive]}
+                                onPress={() => {
+                                  setAbonoMetodo(m.id);
+                                  if (m.id !== 'efectivo') setAbonoMontoRecibido('');
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <Ionicons
+                                  name={m.icon}
+                                  size={12}
+                                  color={abonoMetodo === m.id ? '#FFFFFF' : '#475569'}
+                                  style={{ marginRight: 3 }}
+                                />
+                                <Text style={[styles.mixtoChipText, abonoMetodo === m.id && styles.mixtoChipTextActive]}>
+                                  {m.label}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.mixtoInputLabel}>Monto a Cubrir ($):</Text>
+                              <TextInput
+                                style={styles.mixtoInput}
+                                keyboardType="numeric"
+                                placeholder={restanteMixto > 0 ? String(restanteMixto) : '0.00'}
+                                placeholderTextColor="#94A3B8"
+                                value={abonoMonto}
+                                onChangeText={setAbonoMonto}
+                              />
+                            </View>
+                            {abonoMetodo === 'efectivo' && (
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.mixtoInputLabel}>Paga con ($):</Text>
+                                <TextInput
+                                  style={styles.mixtoInput}
+                                  keyboardType="numeric"
+                                  placeholder="0.00"
+                                  placeholderTextColor="#94A3B8"
+                                  value={abonoMontoRecibido}
+                                  onChangeText={setAbonoMontoRecibido}
+                                />
+                              </View>
+                            )}
+                          </View>
+
+                          {abonoMetodo === 'efectivo' &&
+                            Number(abonoMontoRecibido) > Number(abonoMonto || restanteMixto) && (
+                              <Text style={styles.mixtoCambioText}>
+                                Cambio: ${(Number(abonoMontoRecibido) - Number(abonoMonto || restanteMixto)).toFixed(2)}
+                              </Text>
+                            )}
+
+                          {(abonoMetodo === 'tarjeta' || abonoMetodo === 'transferencia') && (
+                            <View style={{ marginTop: 4 }}>
+                              <Text style={styles.mixtoInputLabel}>Ref. / Voucher (opcional):</Text>
+                              <TextInput
+                                style={styles.mixtoInput}
+                                placeholder="Ej. Auth 1234, BBVA, etc."
+                                placeholderTextColor="#94A3B8"
+                                value={abonoReferencia}
+                                onChangeText={setAbonoReferencia}
+                              />
+                            </View>
+                          )}
+
+                          <TouchableOpacity
+                            style={styles.btnAgregarAbono}
+                            onPress={handleAgregarAbonoMixto}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="add-circle-outline" size={15} color="#FFFFFF" style={{ marginRight: 4 }} />
+                            <Text style={styles.btnAgregarAbonoText}>+ Agregar Abono</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={styles.mixtoCompletadoBox}>
+                          <Ionicons name="checkmark-circle" size={16} color="#059669" style={{ marginRight: 6 }} />
+                          <Text style={styles.mixtoCompletadoText}>Cuenta 100% cubierta y lista para cobrar.</Text>
+                        </View>
+                      )}
+
+                      {/* Lista de abonos registrados */}
+                      {listaPagosMixtos.length > 0 && (
+                        <View style={styles.mixtoListaBox}>
+                          <Text style={styles.mixtoListaTitle}>Desglose de Pagos Registrados:</Text>
+                          {listaPagosMixtos.map((p, index) => (
+                            <View key={index} style={styles.mixtoPagoRow}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.mixtoPagoMetodo}>
+                                  {p.metodo_pago === 'efectivo'
+                                    ? '💵 Efectivo'
+                                    : p.metodo_pago === 'tarjeta'
+                                    ? '💳 Tarjeta'
+                                    : '📲 Transferencia'}
+                                  {p.referencia ? ` (${p.referencia})` : ''}
+                                </Text>
+                                {p.metodo_pago === 'efectivo' && Number(p.monto_recibido) > Number(p.monto) && (
+                                  <Text style={styles.mixtoPagoSub}>
+                                    Recibió: ${Number(p.monto_recibido).toFixed(2)} • Cambio: ${Number(p.cambio).toFixed(2)}
+                                  </Text>
+                                )}
+                              </View>
+                              <Text style={styles.mixtoPagoMonto}>${Number(p.monto).toFixed(2)}</Text>
+                              <TouchableOpacity
+                                onPress={() => handleRemoverAbonoMixto(index)}
+                                style={styles.btnEliminarAbono}
+                                activeOpacity={0.7}
+                              >
+                                <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </ScrollView>
+
+                <View style={styles.cobroFooterCompact}>
+                  <TouchableOpacity
+                    style={[
+                      styles.btnConfirmarCobroModalCompact,
+                      metodoPago === 'mixto' && restanteMixto > 0 && { backgroundColor: '#94A3B8', opacity: 0.7 },
+                    ]}
+                    onPress={handleConfirmarCobro}
+                    activeOpacity={0.85}
+                    disabled={metodoPago === 'mixto' && restanteMixto > 0}
+                  >
+                    <Ionicons name="checkmark-done-circle" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnConfirmarCobroTextCompact}>
+                      {metodoPago === 'mixto' && restanteMixto > 0
+                        ? `Faltan $${restanteMixto.toFixed(2)} por cubrir`
+                        : tipoCobro === 'toda'
+                        ? 'Confirmar Cobro Total'
+                        : 'Cobrar Ítems Seleccionados'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            )}
-
-            </ScrollView>
-
-            <View style={{ paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9', width: '100%' }}>
-              <TouchableOpacity
-                style={[
-                  styles.btnConfirmarCobroModal,
-                  metodoPago === 'mixto' && restanteMixto > 0 && { backgroundColor: '#94A3B8', opacity: 0.7 },
-                ]}
-                onPress={handleConfirmarCobro}
-                activeOpacity={0.85}
-                disabled={metodoPago === 'mixto' && restanteMixto > 0}
-              >
-                <Ionicons name="checkmark-done-circle" size={20} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.btnConfirmarCobroText}>
-                  {metodoPago === 'mixto' && restanteMixto > 0
-                    ? `Faltan $${restanteMixto.toFixed(2)} por cubrir`
-                    : tipoCobro === 'toda'
-                    ? 'Confirmar Cobro Total'
-                    : 'Cobrar Ítems Seleccionados'}
-                </Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -3759,11 +3886,72 @@ export default function AdminHomeScreen() {
         onClose={() => setModalTicketVisible(false)}
       />
 
+      {/* MODAL CONFIRMAR SALIR SIN GUARDAR CAMBIOS DEL MENÚ DEL DÍA */}
+      <Modal
+        visible={modalSalirMenuDiaVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelarSalirSinGuardarMenuDia}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.cobroModalCard, { maxWidth: 440, width: '92%', alignSelf: 'center' }]}>
+            <View style={{ alignItems: 'center', marginVertical: 6 }}>
+              <View style={{ backgroundColor: '#FEF3C7', padding: 14, borderRadius: 50, marginBottom: 12 }}>
+                <Ionicons name="alert-circle-outline" size={38} color="#D97706" />
+              </View>
+              <Text style={[styles.modalHeaderTitle, { textAlign: 'center', color: '#0F172A', fontSize: 18 }]}>
+                ¿Salir sin guardar cambios?
+              </Text>
+              <Text style={{ fontSize: 13.5, color: '#475569', textAlign: 'center', marginTop: 8, lineHeight: 20 }}>
+                Has realizado modificaciones en el Menú del Día que aún no se han guardado. Si sales ahora, los cambios no se aplicarán.
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, width: '100%' }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  backgroundColor: '#F1F5F9',
+                  borderRadius: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1,
+                  borderColor: '#CBD5E1',
+                }}
+                onPress={cancelarSalirSinGuardarMenuDia}
+                activeOpacity={0.8}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>Seguir editando</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  backgroundColor: '#DC2626',
+                  borderRadius: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={confirmarSalirSinGuardarMenuDia}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="exit-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>Salir sin guardar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* MODAL GENERADOR DE IMAGEN DEL MENÚ DEL DÍA */}
       <ModalGeneradorMenu
         visible={modalGeneradorVisible}
         onClose={() => setModalGeneradorVisible(false)}
         alimentosCat={alimentosCat}
+        precioPaqueteComida={configPrecioComida}
       />
     </SafeAreaView>
   );
@@ -4472,6 +4660,244 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 5,
     overflow: 'hidden',
+  },
+  cobroComandaModalCard: {
+    padding: 15,
+    maxHeight: '94%',
+  },
+  cobroComandaModalCardWide: {
+    maxWidth: 840,
+    width: '94%',
+    padding: 16,
+  },
+  cobroModalHeaderCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  cobroModalTitleCompact: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  cobroModalSubCompact: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0D9488',
+    marginTop: 1,
+  },
+  cobroTwoColBody: {
+    flexDirection: 'row',
+    gap: 16,
+    flexShrink: 1,
+    alignItems: 'stretch',
+  },
+  cobroSingleColBody: {
+    flexShrink: 1,
+    width: '100%',
+  },
+  cobroColLeft: {
+    flex: 1,
+    minWidth: 0,
+  },
+  cobroColRight: {
+    flex: 1.08,
+    minWidth: 0,
+    justifyContent: 'space-between',
+  },
+  cobroColFull: {
+    width: '100%',
+    flexShrink: 1,
+  },
+  modeToggleRowCompact: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    padding: 3,
+    marginBottom: 8,
+    gap: 3,
+  },
+  modeToggleBtnCompact: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  modeToggleTextCompact: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  listaSeparadosBoxCompact: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 8,
+  },
+  listaSeparadosTitleCompact: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 5,
+  },
+  itemSeparadoRowCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    marginBottom: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  itemSeparadoNombreCompact: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  itemSeparadoCostoCompact: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0D9488',
+  },
+  btnIconAccionCobroCompact: {
+    padding: 4,
+    borderRadius: 6,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  totalCobrarBoxCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  totalCobrarLabelCompact: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F766E',
+    letterSpacing: 0.4,
+  },
+  totalCobrarValueCompact: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0D9488',
+  },
+  sectionSubLabelCompact: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 5,
+  },
+  metodosPagoRowCompact: {
+    flexDirection: 'row',
+    gap: 5,
+    marginBottom: 9,
+  },
+  btnMetodoPagoCompact: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+  },
+  btnMetodoPagoTextCompact: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  efectivoCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    marginBottom: 6,
+  },
+  inputPagaLabelCompact: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 3,
+  },
+  inputPagaFieldCompact: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  cambioBoxCompact: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    minHeight: 37,
+  },
+  cambioLabelCompact: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  cambioValueCompact: {
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  mixtoContainerCompact: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 6,
+    gap: 6,
+  },
+  cobroFooterCompact: {
+    paddingTop: 10,
+    marginTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    width: '100%',
+  },
+  btnConfirmarCobroModalCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0D9488',
+    height: 42,
+    borderRadius: 10,
+  },
+  btnConfirmarCobroTextCompact: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   modalHeaderRow: {
     flexDirection: 'row',

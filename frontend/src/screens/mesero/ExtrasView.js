@@ -70,6 +70,21 @@ export default function ExtrasView({ onVolverMenu }) {
     setPreorden((prev) => prev.filter((p) => p.tempId !== tempId));
   };
 
+  // Duplicar extra individual de la preorden (incluyendo aclaraciones)
+  const handleDuplicarExtra = (item) => {
+    const copia = {
+      ...item,
+      tempId: `${item.id}_${Date.now()}_${Math.random()}`,
+    };
+    setPreorden((prev) => {
+      const idx = prev.findIndex((p) => p.tempId === item.tempId);
+      const nueva = [...prev];
+      if (idx >= 0) nueva.splice(idx + 1, 0, copia);
+      else nueva.push(copia);
+      return nueva;
+    });
+  };
+
   // Actualizar comentario específico de un extra
   const handleComentarioExtra = (tempId, texto) => {
     setPreorden((prev) =>
@@ -191,6 +206,14 @@ export default function ExtrasView({ onVolverMenu }) {
                       value={item.comentarios}
                       onChangeText={(txt) => handleComentarioExtra(item.tempId, txt)}
                     />
+
+                    <TouchableOpacity
+                      style={styles.btnDuplicatePreordenItem}
+                      onPress={() => handleDuplicarExtra(item)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="copy-outline" size={18} color="#0D9488" />
+                    </TouchableOpacity>
 
                     <TouchableOpacity
                       style={styles.btnDeletePreordenItem}
@@ -466,6 +489,13 @@ const styles = StyleSheet.create({
     height: 36,
     fontSize: 12,
     color: '#0F172A',
+  },
+  btnDuplicatePreordenItem: {
+    padding: 6,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 10,
   },
   btnDeletePreordenItem: {
     padding: 6,

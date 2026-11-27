@@ -8,6 +8,7 @@ ios/
 web-build/
 dist/
 dist-electron/
+*.exe
 
 # Environment files
 .env

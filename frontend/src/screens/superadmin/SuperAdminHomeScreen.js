@@ -161,13 +161,15 @@ export default function SuperAdminHomeScreen() {
   const [vistaMenuModo, setVistaMenuModo] = useState('menu_dia_ver'); // 'menu_dia_ver' | 'menu_dia_editar' | 'catalogo'
   const [comidasSeleccionadasMenuDia, setComidasSeleccionadasMenuDia] = useState({});
   const [catFiltroMenu, setCatFiltroMenu] = useState('Todas');
-  const [catFiltroMenuDia, setCatFiltroMenuDia] = useState('Desayunos'); // 'Desayunos' | 'Comida' | 'Entradas' | 'Aguas' | 'Guarniciones' | 'Postres'
+  const [catFiltroMenuDia, setCatFiltroMenuDia] = useState('Comida'); // 'Comida' | 'Entradas' | 'Aguas' | 'Guarniciones' | 'Postres'
   const [busquedaMenuDia, setBusquedaMenuDia] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [busquedaCatalogo, setBusquedaCatalogo] = useState('');
   const [searchCatalogoFocused, setSearchCatalogoFocused] = useState(false);
   const searchMenuDiaRef = useRef(null);
   const searchCatalogoRef = useRef(null);
+  const [modalSalirMenuDiaVisible, setModalSalirMenuDiaVisible] = useState(false);
+  const accionPendienteMenuDiaRef = useRef(null);
 
   // Helper para verificar si un alimento o tipo pertenece al menú del día configurable
   const esTipoMenuDia = (itemOrTipo = '', optionalItem = null) => {
@@ -176,7 +178,6 @@ export default function SuperAdminHomeScreen() {
     const t = (tipoStr || '').toLowerCase();
     const esValido = (
       t === 'comida' || t === 'comidas' ||
-      t === 'desayuno' || t === 'desayunos' ||
       t === 'entrada' || t === 'entradas' ||
       t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' || t === 'litro' || t === 'litros' ||
       t.includes('guarnic') ||
@@ -200,6 +201,58 @@ export default function SuperAdminHomeScreen() {
     return true;
   };
 
+  const construirMapaMenuDiaGuardado = (catalogo = catalogoAlimentos) => {
+    const mapa = {};
+    (catalogo || [])
+      .filter((a) => esTipoMenuDia(a))
+      .forEach((c) => {
+        if (Number(c.estado) === 1) {
+          mapa[c.id] = true;
+        }
+      });
+    return mapa;
+  };
+
+  const hayCambiosSinGuardarMenuDia = () => {
+    if (activeTab !== 'menu' || vistaMenuModo !== 'menu_dia_editar') return false;
+    const guardado = construirMapaMenuDiaGuardado(catalogoAlimentos);
+    const idsGuardados = Object.keys(guardado).filter((id) => guardado[id]).map(String).sort();
+    const idsActuales = Object.keys(comidasSeleccionadasMenuDia)
+      .filter((id) => comidasSeleccionadasMenuDia[id])
+      .map(String)
+      .sort();
+    if (idsGuardados.length !== idsActuales.length) return true;
+    for (let i = 0; i < idsGuardados.length; i++) {
+      if (idsGuardados[i] !== idsActuales[i]) return true;
+    }
+    return false;
+  };
+
+  const ejecutarConConfirmacionMenuDia = (accion) => {
+    if (hayCambiosSinGuardarMenuDia()) {
+      accionPendienteMenuDiaRef.current = accion;
+      setModalSalirMenuDiaVisible(true);
+    } else {
+      accion();
+    }
+  };
+
+  const confirmarSalirSinGuardarMenuDia = () => {
+    setComidasSeleccionadasMenuDia(construirMapaMenuDiaGuardado(catalogoAlimentos));
+    setBusquedaMenuDia('');
+    setModalSalirMenuDiaVisible(false);
+    const accion = accionPendienteMenuDiaRef.current;
+    accionPendienteMenuDiaRef.current = null;
+    if (typeof accion === 'function') {
+      accion();
+    }
+  };
+
+  const cancelarSalirSinGuardarMenuDia = () => {
+    accionPendienteMenuDiaRef.current = null;
+    setModalSalirMenuDiaVisible(false);
+  };
+
   // Helper para filtrar alimentos por categoría dentro del Menú del Día
   const perteneceACategoriaMenuDia = (item, cat) => {
     if (!item) return false;
@@ -217,7 +270,6 @@ export default function SuperAdminHomeScreen() {
 
     if (!cat || cat === 'Todas') return true;
     const catLower = cat.toLowerCase();
-    if (catLower === 'desayunos' || catLower === 'desayuno') return t === 'desayuno' || t === 'desayunos';
     if (catLower === 'comida' || catLower === 'comidas') return t === 'comida' || t === 'comidas';
     if (catLower === 'entradas' || catLower === 'entrada') return t === 'entrada' || t === 'entradas';
     if (catLower === 'aguas' || catLower === 'bebidas' || catLower === 'bebida') return esBebida;
@@ -288,16 +340,23 @@ export default function SuperAdminHomeScreen() {
         setCalendarioModal((prev) => ({ ...prev, visible: false }));
         return true;
       }
+      if (modalSalirMenuDiaVisible) {
+        cancelarSalirSinGuardarMenuDia();
+        return true;
+      }
 
       // 2. Si está en pestaña menú y no en menú del día principal, volver al menú del día
       if (activeTab === 'menu' && vistaMenuModo !== 'menu_dia_ver') {
-        setVistaMenuModo('menu_dia_ver');
+        ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'));
         return true;
       }
 
       // 3. Si está en otra pestaña que no sea dashboard, regresar a dashboard
       if (activeTab !== 'dashboard') {
-        setActiveTab('dashboard');
+        ejecutarConConfirmacionMenuDia(() => {
+          setVistaMenuModo('menu_dia_ver');
+          setActiveTab('dashboard');
+        });
         return true;
       }
 
@@ -324,8 +383,11 @@ export default function SuperAdminHomeScreen() {
     alimentoModalVisible,
     modalMasivoVisible,
     calendarioModal,
+    modalSalirMenuDiaVisible,
     activeTab,
     vistaMenuModo,
+    comidasSeleccionadasMenuDia,
+    catalogoAlimentos,
   ]);
 
   // ==========================================
@@ -1757,7 +1819,7 @@ export default function SuperAdminHomeScreen() {
               {vistaMenuModo === 'menu_dia_ver'
                 ? 'Platillos disponibles para los meseros el día de hoy'
                 : vistaMenuModo === 'menu_dia_editar'
-                ? 'Busca y activa platillos (Desayunos, Comida, Entradas, Aguas, Guarniciones, Postres) en el Menú del Día'
+                ? 'Busca y activa platillos (Comida, Entradas, Aguas, Guarniciones, Postres) en el Menú del Día'
                 : 'Catálogo completo y creación de nuevos platillos'}
             </Text>
           </View>
@@ -1772,7 +1834,7 @@ export default function SuperAdminHomeScreen() {
                 ? styles.btnMenuAccionActive
                 : styles.btnMenuAccionInactive
             ]}
-            onPress={() => setVistaMenuModo('menu_dia_ver')}
+            onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'))}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -1800,7 +1862,7 @@ export default function SuperAdminHomeScreen() {
                 ? styles.btnMenuAccionActive
                 : styles.btnMenuAccionInactive
             ]}
-            onPress={() => setVistaMenuModo('catalogo')}
+            onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('catalogo'))}
             activeOpacity={0.8}
           >
             <Ionicons
@@ -1848,7 +1910,11 @@ export default function SuperAdminHomeScreen() {
                     styles.btnBotonEntrarEditarMenu,
                     isMobile && styles.btnBotonEntrarEditarMenuMobile
                   ]}
-                  onPress={() => setVistaMenuModo('menu_dia_editar')}
+                  onPress={() => {
+                    setComidasSeleccionadasMenuDia(construirMapaMenuDiaGuardado(catalogoAlimentos));
+                    setBusquedaMenuDia('');
+                    setVistaMenuModo('menu_dia_editar');
+                  }}
                   activeOpacity={0.85}
                 >
                   <Ionicons name="pencil-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -1862,7 +1928,6 @@ export default function SuperAdminHomeScreen() {
             {/* SELECTOR DE CATEGORÍAS DEL MENÚ DEL DÍA */}
             <View style={styles.catFiltrosWrapContainer}>
               {[
-                { id: 'Desayunos', label: 'Desayunos' },
                 { id: 'Comida', label: 'Comida' },
                 { id: 'Entradas', label: 'Entradas' },
                 { id: 'Aguas', label: 'Aguas / Bebidas' },
@@ -1923,7 +1988,6 @@ export default function SuperAdminHomeScreen() {
             {/* SELECTOR DE CATEGORÍAS EN EDICIÓN DEL MENÚ DEL DÍA */}
             <View style={styles.catFiltrosWrapContainer}>
               {[
-                { id: 'Desayunos', label: 'Desayunos' },
                 { id: 'Comida', label: 'Comida' },
                 { id: 'Entradas', label: 'Entradas' },
                 { id: 'Aguas', label: 'Aguas / Bebidas' },
@@ -2058,7 +2122,7 @@ export default function SuperAdminHomeScreen() {
               <View style={styles.guardarCancelarMenuRow}>
                 <TouchableOpacity
                   style={styles.btnCancelarEdicionMenu}
-                  onPress={() => setVistaMenuModo('menu_dia_ver')}
+                  onPress={() => ejecutarConConfirmacionMenuDia(() => setVistaMenuModo('menu_dia_ver'))}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.btnCancelarEdicionMenuText}>Volver</Text>
@@ -2394,7 +2458,21 @@ export default function SuperAdminHomeScreen() {
               const badgeInfo = getMetodoBadgeInfo(ord.metodo_pago);
               const estaExpandida = !!ordenesExpandidas[ord.num_orden];
               const totalItemsCount = ord.items ? ord.items.reduce((acc, i) => acc + Number(i.cantidad || 1), 0) : 0;
-              const itemsResumenText = ord.items ? ord.items.map(i => `${i.cantidad && Number(i.cantidad) > 1 ? i.cantidad + 'x ' : ''}${limpiarZona(i.alimento)}`).join(', ') : '';
+              const obtenerNombreItemPrincipal = (i) => {
+                if (i.alimento && limpiarZona(i.alimento)) return limpiarZona(i.alimento);
+                const partesSueltas = [
+                  i.entrada ? limpiarZona(i.entrada) : null,
+                  i.guarnicion1 ? limpiarZona(i.guarnicion1) : null,
+                  i.guarnicion2 ? limpiarZona(i.guarnicion2) : null,
+                  i.bebida ? limpiarZona(i.bebida) : null,
+                ].filter(Boolean);
+                return partesSueltas.length > 0 ? partesSueltas.join(' + ') : 'Complemento';
+              };
+              const itemsResumenText = ord.items
+                ? ord.items
+                    .map((i) => `${i.cantidad && Number(i.cantidad) > 1 ? i.cantidad + 'x ' : ''}${obtenerNombreItemPrincipal(i)}`)
+                    .join(', ')
+                : '';
 
               return (
                 <View key={ord.num_orden} style={[styles.historialCardItem, isDesktop && { width: '48.8%' }]}>
@@ -2489,7 +2567,7 @@ export default function SuperAdminHomeScreen() {
                               {/* Alimento Principal y Precio */}
                               <View style={styles.historialItemMainRow}>
                                 <Text style={styles.historialItemNombre}>
-                                  • {i.cantidad && Number(i.cantidad) > 1 ? `${i.cantidad}x ` : ''}{limpiarZona(i.alimento)}
+                                  • {i.cantidad && Number(i.cantidad) > 1 ? `${i.cantidad}x ` : ''}{obtenerNombreItemPrincipal(i)}
                                 </Text>
                                 <Text style={styles.historialItemCosto}>${Number(i.costo || 0).toFixed(2)}</Text>
                               </View>
@@ -2700,7 +2778,15 @@ export default function SuperAdminHomeScreen() {
                   <TouchableOpacity
                     key={item.key}
                     style={[styles.sidebarNavItem, isActive && styles.sidebarNavItemActive]}
-                    onPress={() => setActiveTab(item.key)}
+                    onPress={() => {
+                      if (item.key === activeTab) return;
+                      ejecutarConConfirmacionMenuDia(() => {
+                        if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') {
+                          setVistaMenuModo('menu_dia_ver');
+                        }
+                        setActiveTab(item.key);
+                      });
+                    }}
                     activeOpacity={0.8}
                   >
                     <Ionicons
@@ -2717,7 +2803,11 @@ export default function SuperAdminHomeScreen() {
               })}
             </View>
 
-            <TouchableOpacity style={styles.sidebarLogoutButton} onPress={logout} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.sidebarLogoutButton}
+              onPress={() => ejecutarConConfirmacionMenuDia(() => logout())}
+              activeOpacity={0.7}
+            >
               <Ionicons name="log-out-outline" size={20} color="#DC2626" style={{ marginRight: 10 }} />
               <Text style={styles.sidebarLogoutText}>Cerrar Sesión</Text>
             </TouchableOpacity>
@@ -2764,7 +2854,13 @@ export default function SuperAdminHomeScreen() {
                     styles.logoutButton,
                     { marginRight: 8, backgroundColor: activeTab === 'logs' ? '#CCFBF1' : '#F1F5F9' },
                   ]}
-                  onPress={() => setActiveTab('logs')}
+                  onPress={() => {
+                    if (activeTab === 'logs') return;
+                    ejecutarConConfirmacionMenuDia(() => {
+                      if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                      setActiveTab('logs');
+                    });
+                  }}
                   activeOpacity={0.7}
                 >
                   <Ionicons
@@ -2775,7 +2871,11 @@ export default function SuperAdminHomeScreen() {
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity style={styles.logoutButton} onPress={logout} activeOpacity={0.7}>
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={() => ejecutarConConfirmacionMenuDia(() => logout())}
+                activeOpacity={0.7}
+              >
                 <Ionicons name="log-out-outline" size={20} color="#0D9488" />
               </TouchableOpacity>
             </View>
@@ -2800,7 +2900,13 @@ export default function SuperAdminHomeScreen() {
           <View style={styles.footerNavBar}>
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'dashboard' && styles.navItemActive]}
-              onPress={() => setActiveTab('dashboard')}
+              onPress={() => {
+                if (activeTab === 'dashboard') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('dashboard');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2813,7 +2919,13 @@ export default function SuperAdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'cortes' && styles.navItemActive]}
-              onPress={() => setActiveTab('cortes')}
+              onPress={() => {
+                if (activeTab === 'cortes') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('cortes');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2826,7 +2938,13 @@ export default function SuperAdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'cuentas' && styles.navItemActive]}
-              onPress={() => setActiveTab('cuentas')}
+              onPress={() => {
+                if (activeTab === 'cuentas') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('cuentas');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2839,7 +2957,10 @@ export default function SuperAdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'menu' && styles.navItemActive]}
-              onPress={() => setActiveTab('menu')}
+              onPress={() => {
+                if (activeTab === 'menu') return;
+                ejecutarConConfirmacionMenuDia(() => setActiveTab('menu'));
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2852,7 +2973,13 @@ export default function SuperAdminHomeScreen() {
 
             <TouchableOpacity
               style={[styles.navItem, activeTab === 'historial' && styles.navItemActive]}
-              onPress={() => setActiveTab('historial')}
+              onPress={() => {
+                if (activeTab === 'historial') return;
+                ejecutarConConfirmacionMenuDia(() => {
+                  if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                  setActiveTab('historial');
+                });
+              }}
               activeOpacity={0.8}
             >
               <Ionicons
@@ -2866,7 +2993,13 @@ export default function SuperAdminHomeScreen() {
             {isDev && (
               <TouchableOpacity
                 style={[styles.navItem, activeTab === 'logs' && styles.navItemActive]}
-                onPress={() => setActiveTab('logs')}
+                onPress={() => {
+                  if (activeTab === 'logs') return;
+                  ejecutarConConfirmacionMenuDia(() => {
+                    if (activeTab === 'menu' && vistaMenuModo === 'menu_dia_editar') setVistaMenuModo('menu_dia_ver');
+                    setActiveTab('logs');
+                  });
+                }}
                 activeOpacity={0.8}
               >
                 <Ionicons
@@ -3649,7 +3782,7 @@ export default function SuperAdminHomeScreen() {
             <View style={{ marginBottom: 12 }}>
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>Filtrar por Categoría / Tipo de Alimento:</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {['Todos', 'Comida', 'Desayuno', 'Antojito', 'Bebida', 'Entrada', 'Litros', 'Postres', 'Tortas', 'Extras', 'Otros'].map((cat) => (
+                {['Todos', 'Comida', 'Desayuno', 'Antojito', 'Bebida', 'Entrada', 'Guarniciones', 'Litros', 'Postres', 'Tortas', 'Molletes', 'Extras', 'Otros'].map((cat) => (
                   <TouchableOpacity
                     key={cat}
                     style={[
@@ -3682,10 +3815,28 @@ export default function SuperAdminHomeScreen() {
                     ? stats.platillos_ranking
                     : stats.platillos_mas_vendidos || []);
 
-                const rankingFiltrado = rankingBase.filter((item) => {
-                  if (categoriaFiltroRanking === 'Todos') return true;
-                  return (item.tipo || '').toLowerCase() === categoriaFiltroRanking.toLowerCase();
-                });
+                const coincideCategoriaRanking = (tipoItem = '', filtroCat = 'Todos') => {
+                  if (!filtroCat || filtroCat === 'Todos') return true;
+                  const t = (tipoItem || '').toLowerCase().trim();
+                  const f = filtroCat.toLowerCase().trim();
+                  if (f === 'comida') return t === 'comida' || t === 'comidas' || t === 'platos fuertes' || t === 'platofuerte';
+                  if (f === 'desayuno') return t === 'desayuno' || t === 'desayunos';
+                  if (f === 'antojito') return t === 'antojito' || t === 'antojitos';
+                  if (f === 'bebida') return t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas';
+                  if (f === 'entrada') return t === 'entrada' || t === 'entradas' || t === 'sopa' || t === 'sopas';
+                  if (f === 'guarniciones' || f === 'guarnicion') return t.includes('guarnic');
+                  if (f === 'litros') return t === 'litro' || t === 'litros';
+                  if (f === 'postres') return t === 'postre' || t === 'postres';
+                  if (f === 'tortas') return t === 'torta' || t === 'tortas';
+                  if (f === 'molletes') return t === 'mollete' || t === 'molletes';
+                  if (f === 'extras') return t === 'extra' || t === 'extras';
+                  if (f === 'otros') return t === 'otro' || t === 'otros';
+                  return t === f;
+                };
+
+                const rankingFiltrado = rankingBase.filter((item) =>
+                  coincideCategoriaRanking(item.tipo, categoriaFiltroRanking)
+                );
 
                 if (rankingFiltrado.length === 0) {
                   return (
@@ -3753,11 +3904,72 @@ export default function SuperAdminHomeScreen() {
         onClose={() => setModalTicketVisible(false)}
       />
 
+      {/* MODAL CONFIRMAR SALIR SIN GUARDAR CAMBIOS DEL MENÚ DEL DÍA */}
+      <Modal
+        visible={modalSalirMenuDiaVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cancelarSalirSinGuardarMenuDia}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 440, width: '92%', alignSelf: 'center' }]}>
+            <View style={{ alignItems: 'center', marginVertical: 6 }}>
+              <View style={{ backgroundColor: '#FEF3C7', padding: 14, borderRadius: 50, marginBottom: 12 }}>
+                <Ionicons name="alert-circle-outline" size={38} color="#D97706" />
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
+                ¿Salir sin guardar cambios?
+              </Text>
+              <Text style={{ fontSize: 13.5, color: '#475569', textAlign: 'center', marginTop: 8, lineHeight: 20 }}>
+                Has realizado modificaciones en el Menú del Día que aún no se han guardado. Si sales ahora, los cambios no se aplicarán.
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, width: '100%' }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  backgroundColor: '#F1F5F9',
+                  borderRadius: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1,
+                  borderColor: '#CBD5E1',
+                }}
+                onPress={cancelarSalirSinGuardarMenuDia}
+                activeOpacity={0.8}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>Seguir editando</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  backgroundColor: '#DC2626',
+                  borderRadius: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={confirmarSalirSinGuardarMenuDia}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="exit-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>Salir sin guardar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* MODAL GENERADOR DE IMAGEN DEL MENÚ DEL DÍA */}
       <ModalGeneradorMenu
         visible={modalGeneradorVisible}
         onClose={() => setModalGeneradorVisible(false)}
         alimentosCat={catalogoAlimentos}
+        precioPaqueteComida={configPrecioComida}
       />
 
       {/* MODAL DE CALENDARIO INTERACTIVO DE RANGO DE FECHAS */}

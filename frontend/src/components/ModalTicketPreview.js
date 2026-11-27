@@ -84,7 +84,15 @@ export default function ModalTicketPreview({ visible, comanda, opcionesCobro = {
             <View style={styles.ticketDividerDash} />
 
             {items.map((item, idx) => {
-              let rawNombre = item.alimento || item.nombre || 'Platillo';
+              const tieneAlimentoPrincipal = Boolean(item.alimento || item.nombre);
+              let rawNombre =
+                item.alimento ||
+                item.nombre ||
+                item.entrada ||
+                item.guarnicion1 ||
+                item.guarnicion2 ||
+                item.bebida ||
+                'Platillo';
               rawNombre = limpiarTextoTicket(rawNombre);
 
               let cantidad = 1;
@@ -99,11 +107,11 @@ export default function ModalTicketPreview({ visible, comanda, opcionesCobro = {
               const precio = Number(item.costo || item.precio || 0).toFixed(2);
 
               const detallesList = [
-                item.entrada ? `Entrada: ${limpiarTextoTicket(item.entrada)}` : null,
-                item.guarnicion1 ? `Guarnicion 1: ${limpiarTextoTicket(item.guarnicion1)}` : null,
-                item.guarnicion2 ? `Guarnicion 2: ${limpiarTextoTicket(item.guarnicion2)}` : null,
+                tieneAlimentoPrincipal && item.entrada ? `Entrada: ${limpiarTextoTicket(item.entrada)}` : null,
+                (tieneAlimentoPrincipal || item.entrada) && item.guarnicion1 ? `Guarnicion 1: ${limpiarTextoTicket(item.guarnicion1)}` : null,
+                item.guarnicion2 && (tieneAlimentoPrincipal || item.entrada || item.guarnicion1) ? `Guarnicion 2: ${limpiarTextoTicket(item.guarnicion2)}` : null,
                 item.guiso ? `Guiso: ${limpiarTextoTicket(item.guiso)}` : null,
-                item.bebida ? `Bebida: ${limpiarTextoTicket(item.bebida)}` : null,
+                (tieneAlimentoPrincipal || item.entrada || item.guarnicion1 || item.guarnicion2) && item.bebida ? `Bebida: ${limpiarTextoTicket(item.bebida)}` : null,
                 item.extras ? `Extra: ${limpiarTextoTicket(item.extras)}` : null,
               ].filter(Boolean);
 

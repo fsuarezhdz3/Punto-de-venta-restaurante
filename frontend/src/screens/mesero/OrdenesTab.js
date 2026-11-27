@@ -77,7 +77,7 @@ const limpiarZona = (str = '') => {
 };
 
 export default function OrdenesTab() {
-  const { selectedMesa, setActiveTab, selectMesa } = useContext(MeseroContext);
+  const { selectedMesa, setActiveTab, selectMesa, showSuccessNotification } = useContext(MeseroContext);
   const { user } = useContext(AuthContext);
   const esMesero = user?.tipo?.toLowerCase() === 'mesero';
   const editScrollViewRef = useRef(null);
@@ -86,8 +86,8 @@ export default function OrdenesTab() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filtro de alcance: 'mesa' (Mesa Seleccionada) vs 'todas' (Todas las Mesas)
-  const [filtroScope, setFiltroScope] = useState(selectedMesa ? 'mesa' : 'todas');
+  // Filtro de alcance: por defecto mostrar siempre 'todas' (Todas las Mesas) al entrar a la pestaña Órdenes
+  const [filtroScope, setFiltroScope] = useState('todas');
 
   // Estado de pestaña ('pendientes' | 'historial') y filtro por categoría ('todos' | 'entradas' | 'platos_fuertes' | 'desayunos' | 'bebidas')
   const [tabActiva, setTabActiva] = useState('pendientes');
@@ -105,6 +105,7 @@ export default function OrdenesTab() {
   const [catEntradas, setCatEntradas] = useState([]);
   const [catGuarniciones, setCatGuarniciones] = useState([]);
   const [catBebidas, setCatBebidas] = useState([]);
+  const [catPostres, setCatPostres] = useState([]);
   const [catGuisos, setCatGuisos] = useState([]);
   const [catExtras, setCatExtras] = useState([]);
 
@@ -147,7 +148,8 @@ export default function OrdenesTab() {
         const mol = data.alimentos.filter((a) => a.tipo === 'Mollete' || a.tipo === 'Molletes').map((a) => a.nombre);
         const ent = data.alimentos.filter((a) => a.tipo === 'Entrada').map((a) => a.nombre);
         const gua = data.alimentos.filter((a) => (a.tipo || '').toLowerCase().includes('guarnic')).map((a) => a.nombre);
-        const beb = data.alimentos.filter((a) => a.tipo === 'Bebida').map((a) => a.nombre);
+        const beb = data.alimentos.filter((a) => a.tipo === 'Bebida' || a.tipo === 'Litros' || a.tipo === 'Litro').map((a) => a.nombre);
+        const pos = data.alimentos.filter((a) => a.tipo === 'Postre' || a.tipo === 'Postres').map((a) => a.nombre);
         const gui = data.alimentos.filter((a) => a.tipo === 'Guiso' || a.nombre.toLowerCase().includes('guiso')).map((a) => a.nombre);
         const ext = data.alimentos.filter((a) => a.tipo === 'Extra').map((a) => a.nombre);
 
@@ -159,6 +161,7 @@ export default function OrdenesTab() {
         setCatEntradas(ent || []);
         setCatGuarniciones(gua || []);
         setCatBebidas(beb || []);
+        setCatPostres(pos || []);
         setCatGuisos(gui && gui.length > 0 ? ['Sencillo', ...gui] : []);
         setCatExtras(ext || []);
 
@@ -362,6 +365,10 @@ export default function OrdenesTab() {
   const [itemAEliminar, setItemAEliminar] = useState(null);
   const [loadingEliminar, setLoadingEliminar] = useState(false);
 
+  // Estado Modal de Duplicación de Ítem
+  const [itemADuplicar, setItemADuplicar] = useState(null);
+  const [loadingDuplicar, setLoadingDuplicar] = useState(false);
+
   // Estado Modal de Edición de Orden
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [itemEditando, setItemEditando] = useState(null);
@@ -379,17 +386,22 @@ export default function OrdenesTab() {
     costo: '',
   });
 
-  // Detectar categoría adecuada según las características del alimento
-  const detectarCategoriaItem = (item) => {
+  // Detectar categoría adecuada según las características originales del alimento/paquete
+  const detectarCategoriaItem = (item, listaCat = alimentosBD) => {
+    if (item.personalizado) {
+      return 'otros';
+    }
+
     const alimentoNombre = (item.alimento || '').toLowerCase();
     const idAlim = item.id_alimento;
+    const catalogo = listaCat && listaCat.length > 0 ? listaCat : alimentosBD;
     let alimCatalog = null;
-    if (alimentosBD && alimentosBD.length > 0) {
+    if (catalogo && catalogo.length > 0) {
       if (idAlim) {
-        alimCatalog = alimentosBD.find((a) => a.id === idAlim);
+        alimCatalog = catalogo.find((a) => a.id === idAlim);
       }
       if (!alimCatalog && item.alimento) {
-        alimCatalog = buscarAlimentoCatalog(item.alimento);
+        alimCatalog = buscarAlimentoCatalog(item.alimento, catalogo);
       }
     }
 
@@ -428,8 +440,14 @@ export default function OrdenesTab() {
       return 'molletes';
     }
 
+    // Si tiene entrada o guarniciones de paquete, corresponde a Comida (incluso si fue enviada sin plato fuerte)
+    if (item.entrada || item.guarnicion1 || item.guarnicion2) {
+      return 'comida';
+    }
+
     if (
       catBD.includes('bebid') ||
+      catBD.includes('litro') ||
       alimentoNombre.includes('jugo') ||
       alimentoNombre.includes('café') ||
       alimentoNombre.includes('refresco') ||
@@ -437,6 +455,26 @@ export default function OrdenesTab() {
       alimentoNombre.includes('agua')
     ) {
       return 'bebidas';
+    }
+
+    if (catBD.includes('postre')) {
+      return 'postres';
+    }
+
+    if (catBD.includes('entrada')) {
+      return 'entradas';
+    }
+
+    if (catBD.includes('guarnic')) {
+      return 'guarniciones';
+    }
+
+    if (catBD.includes('extra')) {
+      return 'extras';
+    }
+
+    if (catBD.includes('otro')) {
+      return 'otros';
     }
 
     // Por defecto categorizar como comida (permite entrada, guarniciones, bebida, etc.)
@@ -450,7 +488,7 @@ export default function OrdenesTab() {
       listaCat = await cargarCatalogosBD();
     }
 
-    const cat = detectarCategoriaItem(item);
+    const cat = detectarCategoriaItem(item, listaCat);
     setCategoriaEditForm(cat);
     setItemEditando(item);
 
@@ -488,11 +526,14 @@ export default function OrdenesTab() {
     const esDesayuno = categoriaEditForm === 'desayunos';
     const esComida = categoriaEditForm === 'comida';
     const esAntojito = categoriaEditForm === 'antojitos';
-    const esTorta = categoriaEditForm === 'tortas';
     const esBebida = categoriaEditForm === 'bebidas';
+    const esPostre = categoriaEditForm === 'postres';
+    const esSimpleSinExtras = ['bebidas', 'postres', 'entradas', 'guarniciones', 'extras', 'otros'].includes(categoriaEditForm);
 
     const alimentoLimpio = editForm.alimento ? limpiarZona(editForm.alimento) : '';
-    const zonaAlimento = editForm.alimento ? obtenerZonaItemCatalog(alimentoLimpio, esBebida ? 'barra' : (esAntojito ? 'comal' : 'cocina')) : 'cocina';
+    const zonaAlimento = editForm.alimento
+      ? obtenerZonaItemCatalog(alimentoLimpio, (esBebida || esPostre) ? 'barra' : (esAntojito ? 'comal' : 'cocina'))
+      : 'cocina';
     const alimentoFinal = alimentoLimpio ? `${alimentoLimpio}-${zonaAlimento}` : null;
 
     let entradaFinal = null;
@@ -503,7 +544,7 @@ export default function OrdenesTab() {
     }
 
     let bebidaFinal = null;
-    if (!esBebida && categoriaEditForm !== 'otros' && editForm.bebida) {
+    if (!esSimpleSinExtras && editForm.bebida) {
       const bebidaLimpia = limpiarZona(editForm.bebida);
       const zonaBebida = obtenerZonaItemCatalog(bebidaLimpia, 'barra');
       bebidaFinal = `${bebidaLimpia}-${zonaBebida}`;
@@ -523,7 +564,7 @@ export default function OrdenesTab() {
       guarnicion1: (esComida || esDesayuno) ? (editForm.guarnicion1 ? limpiarZona(editForm.guarnicion1) : null) : null,
       guarnicion2: (esComida || esDesayuno) ? (editForm.guarnicion2 ? limpiarZona(editForm.guarnicion2) : null) : null,
       bebida: bebidaFinal,
-      extras: (categoriaEditForm !== 'otros') ? (editForm.extras ? limpiarZona(editForm.extras) : null) : null,
+      extras: !esSimpleSinExtras ? (editForm.extras ? limpiarZona(editForm.extras) : null) : null,
       comentarios: editForm.comentarios || null,
       costo: Number(editForm.costo) || 0,
       num_mesa: editForm.num_mesa !== undefined ? Number(editForm.num_mesa) : undefined,
@@ -576,12 +617,78 @@ export default function OrdenesTab() {
     }
   };
 
-  // Sincronizar filtroScope con selectedMesa si no hay mesa seleccionada o si se selecciona una mesa
+  // Duplicar una orden ya enviada (crea nuevo pedido con nuevo ID y el mesero actual)
+  const handleDuplicarItem = (item) => {
+    setItemADuplicar(item);
+  };
+
+  const handleConfirmarDuplicarItem = async () => {
+    if (!itemADuplicar) return;
+    setLoadingDuplicar(true);
+    try {
+      const numMesaValida =
+        itemADuplicar.num_mesa !== undefined && itemADuplicar.num_mesa !== null
+          ? Number(itemADuplicar.num_mesa)
+          : selectedMesa
+          ? Number(selectedMesa.num_mesa || selectedMesa.id || 1)
+          : 1;
+
+      const itemCopia = {
+        id_alimento: itemADuplicar.id_alimento || null,
+        alimento: itemADuplicar.alimento || null,
+        costo: Number(itemADuplicar.costo) || 0,
+        guarnicion1: itemADuplicar.guarnicion1 || null,
+        guarnicion2: itemADuplicar.guarnicion2 || null,
+        entrada: itemADuplicar.entrada || null,
+        bebida: itemADuplicar.bebida || null,
+        guiso: itemADuplicar.guiso || null,
+        extras: itemADuplicar.extras || '',
+        comentarios: itemADuplicar.comentarios || '',
+        personalizado: Boolean(itemADuplicar.personalizado),
+      };
+
+      const res = await fetch(`${API_URL}/pedidos/crear`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          num_mesa: numMesaValida,
+          cuenta_id: user?.id || null,
+          items: [itemCopia],
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.ok) {
+        const nombreEtiqueta =
+          limpiarZona(itemADuplicar.alimento) ||
+          limpiarZona(itemADuplicar.entrada) ||
+          limpiarZona(itemADuplicar.guarnicion1) ||
+          limpiarZona(itemADuplicar.bebida) ||
+          'Orden';
+        const mesaEtiqueta = numMesaValida >= 100 ? `Para Llevar #${numMesaValida}` : `Mesa #${numMesaValida}`;
+        setItemADuplicar(null);
+        await cargarOrdenesComanda(false);
+        if (typeof showSuccessNotification === 'function') {
+          showSuccessNotification(
+            '¡Orden Duplicada!',
+            `Se creó un nuevo pedido igual a "${nombreEtiqueta}" para ${mesaEtiqueta} asignado a ${user?.nombre || 'tu cuenta'}.`
+          );
+        }
+      } else {
+        Alert.alert('Error', data.error || 'No se pudo duplicar la orden.');
+      }
+    } catch (e) {
+      Alert.alert('Error de conexión', 'No se pudo conectar con el servidor.');
+    } finally {
+      setLoadingDuplicar(false);
+    }
+  };
+
+  // Sincronizar filtroScope si se deselecciona la mesa
   useEffect(() => {
     if (!selectedMesa && filtroScope === 'mesa') {
       setFiltroScope('todas');
-    } else if (selectedMesa) {
-      setFiltroScope('mesa');
     }
   }, [selectedMesa]);
 
@@ -917,8 +1024,12 @@ export default function OrdenesTab() {
         <TouchableOpacity
           style={[styles.scopeBtn, filtroScope === 'mesa' && styles.scopeBtnActive]}
           onPress={() => {
-            setFiltroScope('mesa');
-            setActiveTab('mesas');
+            if (selectedMesa && filtroScope !== 'mesa') {
+              setFiltroScope('mesa');
+            } else {
+              setFiltroScope('mesa');
+              setActiveTab('mesas');
+            }
           }}
           activeOpacity={0.8}
         >
@@ -1137,26 +1248,36 @@ export default function OrdenesTab() {
                       </View>
                     </View>
 
-                    {/* ACCIONES: EDITAR Y CANCELAR (Solo en Pendientes o Servidos) */}
-                    {tabActiva !== 'completados' ? (
-                      <View style={styles.actionRow}>
-                        <TouchableOpacity
-                          style={styles.btnEditarIcon}
-                          onPress={() => abrirModalEditar(item)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="pencil-outline" size={16} color="#0284C7" />
-                        </TouchableOpacity>
+                    {/* ACCIONES: DUPLICAR (siempre disponible), EDITAR Y CANCELAR (Solo en Pendientes o Servidos) */}
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.btnDuplicarIcon}
+                        onPress={() => handleDuplicarItem(item)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="copy-outline" size={16} color="#0D9488" />
+                      </TouchableOpacity>
 
-                        <TouchableOpacity
-                          style={styles.btnCancelarIcon}
-                          onPress={() => handleCancelarItem(item)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                        </TouchableOpacity>
-                      </View>
-                    ) : null}
+                      {tabActiva !== 'completados' && (
+                        <>
+                          <TouchableOpacity
+                            style={styles.btnEditarIcon}
+                            onPress={() => abrirModalEditar(item)}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons name="pencil-outline" size={16} color="#0284C7" />
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={styles.btnCancelarIcon}
+                            onPress={() => handleCancelarItem(item)}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
                   </View>
 
                   {/* BLOQUES INTERACTIVOS DE COMPONENTES DE LA CATEGORÍA SELECCIONADA */}
@@ -1304,49 +1425,35 @@ export default function OrdenesTab() {
               </TouchableOpacity>
             </View>
 
-            {/* Selector de Categorías (Pills) para cambiar fácilmente de categoría */}
-            <View style={{ marginBottom: 10 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4 }}>
-                {[
-                  { key: 'comida', label: 'Comida', icon: 'restaurant-outline', color: '#EA580C' },
-                  { key: 'desayunos', label: 'Desayunos', icon: 'egg-outline', color: '#D97706' },
-                  { key: 'antojitos', label: 'Antojitos', icon: 'fast-food-outline', color: '#DC2626' },
-                  { key: 'tortas', label: 'Tortas', icon: 'nutrition-outline', color: '#B45309' },
-                  { key: 'molletes', label: 'Molletes', icon: 'restaurant-outline', color: '#D97706' },
-                  { key: 'bebidas', label: 'Bebidas', icon: 'wine-outline', color: '#0284C7' },
-                  { key: 'otros', label: 'Otros', icon: 'cube-outline', color: '#64748B' },
-                ].map((cat) => {
-                  const isSelected = categoriaEditForm === cat.key;
-                  return (
-                    <TouchableOpacity
-                      key={cat.key}
-                      style={[
-                        styles.catPillModal,
-                        isSelected && { backgroundColor: cat.color, borderColor: cat.color },
-                      ]}
-                      onPress={() => {
-                        setCategoriaEditForm(cat.key);
-                        const nuevoCosto = calcularCostoPaqueteEdicion(cat.key, editForm);
-                        if (nuevoCosto > 0) {
-                          setEditForm((p) => ({ ...p, costo: String(nuevoCosto) }));
-                        }
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name={cat.icon}
-                        size={14}
-                        color={isSelected ? '#FFFFFF' : '#475569'}
-                        style={{ marginRight: 5 }}
-                      />
-                      <Text style={[styles.catPillModalText, isSelected && { color: '#FFFFFF', fontWeight: '700' }]}>
-                        {cat.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+            {/* Indicador fijo (bloqueado) de la categoría original del alimento/paquete */}
+            {(() => {
+              const categoriasMeta = {
+                comida: { label: 'Comida', icon: 'restaurant-outline', color: '#EA580C' },
+                desayunos: { label: 'Desayunos', icon: 'egg-outline', color: '#D97706' },
+                antojitos: { label: 'Antojitos', icon: 'fast-food-outline', color: '#DC2626' },
+                tortas: { label: 'Tortas', icon: 'nutrition-outline', color: '#B45309' },
+                molletes: { label: 'Molletes', icon: 'restaurant-outline', color: '#D97706' },
+                bebidas: { label: 'Bebidas', icon: 'wine-outline', color: '#0284C7' },
+                entradas: { label: 'Entradas', icon: 'leaf-outline', color: '#16A34A' },
+                guarniciones: { label: 'Guarniciones', icon: 'layers-outline', color: '#8B5CF6' },
+                postres: { label: 'Postres', icon: 'ice-cream-outline', color: '#DB2777' },
+                extras: { label: 'Extras', icon: 'add-circle-outline', color: '#0D9488' },
+                otros: { label: 'Otros', icon: 'cube-outline', color: '#64748B' },
+              };
+              const meta = categoriasMeta[categoriaEditForm] || categoriasMeta.comida;
+              return (
+                <View style={styles.lockedCategoryRow}>
+                  <View style={[styles.lockedCategoryBadge, { backgroundColor: meta.color }]}>
+                    <Ionicons name={meta.icon} size={14} color="#FFFFFF" style={{ marginRight: 5 }} />
+                    <Text style={styles.lockedCategoryBadgeText}>{meta.label}</Text>
+                  </View>
+                  <View style={styles.lockedCategoryHint}>
+                    <Ionicons name="lock-closed-outline" size={13} color="#64748B" style={{ marginRight: 4 }} />
+                    <Text style={styles.lockedCategoryHintText}>Tipo de orden fijo</Text>
+                  </View>
+                </View>
+              );
+            })()}
 
             {esPaqueteCompletoEdicion(categoriaEditForm, editForm) && (
               <View style={[styles.tarifaBadgeBox, styles.tarifaBadgeBoxCompleto]}>
@@ -1606,6 +1713,74 @@ export default function OrdenesTab() {
                 </>
               )}
 
+              {categoriaEditForm === 'entradas' && (
+                <>
+                  <Text style={styles.inputLabel}>Entrada</Text>
+                  <TouchableOpacity
+                    style={styles.pickerSelectorBtn}
+                    onPress={() => abrirPicker('alimento', 'Seleccionar Entrada', catEntradas)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="leaf-outline" size={18} color="#16A34A" style={{ marginRight: 8 }} />
+                    <Text style={styles.pickerSelectorBtnText}>
+                      {editForm.alimento || 'Seleccionar Entrada...'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {categoriaEditForm === 'guarniciones' && (
+                <>
+                  <Text style={styles.inputLabel}>Guarnición</Text>
+                  <TouchableOpacity
+                    style={styles.pickerSelectorBtn}
+                    onPress={() => abrirPicker('alimento', 'Seleccionar Guarnición', catGuarniciones)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="layers-outline" size={18} color="#8B5CF6" style={{ marginRight: 8 }} />
+                    <Text style={styles.pickerSelectorBtnText}>
+                      {editForm.alimento || 'Seleccionar Guarnición...'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {categoriaEditForm === 'postres' && (
+                <>
+                  <Text style={styles.inputLabel}>Postre</Text>
+                  <TouchableOpacity
+                    style={styles.pickerSelectorBtn}
+                    onPress={() => abrirPicker('alimento', 'Seleccionar Postre', catPostres)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="ice-cream-outline" size={18} color="#DB2777" style={{ marginRight: 8 }} />
+                    <Text style={styles.pickerSelectorBtnText}>
+                      {editForm.alimento || 'Seleccionar Postre...'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {categoriaEditForm === 'extras' && (
+                <>
+                  <Text style={styles.inputLabel}>Extra</Text>
+                  <TouchableOpacity
+                    style={styles.pickerSelectorBtn}
+                    onPress={() => abrirPicker('alimento', 'Seleccionar Extra', catExtras)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="add-circle-outline" size={18} color="#0D9488" style={{ marginRight: 8 }} />
+                    <Text style={styles.pickerSelectorBtnText}>
+                      {editForm.alimento || 'Seleccionar Extra...'}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                </>
+              )}
+
               {categoriaEditForm === 'otros' && (
                 <>
                   <Text style={styles.inputLabel}>Nombre del Alimento / Platillo</Text>
@@ -1619,7 +1794,7 @@ export default function OrdenesTab() {
               )}
 
               {/* 6. EXTRAS (Sólo para categorías con extras) */}
-              {categoriaEditForm !== 'bebidas' && categoriaEditForm !== 'otros' && (
+              {!['bebidas', 'postres', 'entradas', 'guarniciones', 'extras', 'otros'].includes(categoriaEditForm) && (
                 <>
                   <Text style={styles.inputLabel}>Extras</Text>
                   <View style={styles.extrasChipsContainer}>
@@ -1807,6 +1982,53 @@ export default function OrdenesTab() {
                 );
               })}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL DE CONFIRMACIÓN PARA DUPLICAR ÍTEM DE LA COMANDA */}
+      <Modal
+        visible={!!itemADuplicar}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => !loadingDuplicar && setItemADuplicar(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 420, alignItems: 'center', paddingVertical: 22 }]}>
+            <View style={styles.duplicarIconCircle}>
+              <Ionicons name="copy-outline" size={34} color="#0D9488" />
+            </View>
+            <Text style={styles.duplicarModalTitle}>¿Duplicar esta orden?</Text>
+            <Text style={styles.duplicarModalMsg}>
+              {itemADuplicar
+                ? `Se creará un nuevo pedido igual a "${limpiarZona(itemADuplicar.alimento) || limpiarZona(itemADuplicar.entrada) || limpiarZona(itemADuplicar.guarnicion1) || limpiarZona(itemADuplicar.bebida) || 'esta orden'}" para ${Number(itemADuplicar.num_mesa) >= 100 ? `Para Llevar #${itemADuplicar.num_mesa}` : `Mesa #${itemADuplicar.num_mesa || 1}`} asignado a ${user?.nombre || 'tu cuenta'}.`
+                : ''}
+            </Text>
+
+            <View style={[styles.modalButtonsRow, { width: '100%', marginTop: 18 }]}>
+              <TouchableOpacity
+                style={styles.btnCancelarModal}
+                onPress={() => setItemADuplicar(null)}
+                disabled={loadingDuplicar}
+              >
+                <Text style={styles.btnCancelarModalText}>Cancelar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.btnGuardarModal}
+                onPress={handleConfirmarDuplicarItem}
+                disabled={loadingDuplicar}
+              >
+                {loadingDuplicar ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="copy-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnGuardarModalText}>Sí, duplicar</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -2334,6 +2556,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     marginLeft: 8,
+  },
+  btnDuplicarIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lockedCategoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  lockedCategoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  lockedCategoryBadgeText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  lockedCategoryHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  lockedCategoryHintText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  duplicarIconCircle: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  duplicarModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  duplicarModalMsg: {
+    fontSize: 14,
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 20,
   },
   btnEditarIcon: {
     width: 32,

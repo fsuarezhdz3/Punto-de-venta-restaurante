@@ -191,27 +191,42 @@ const actualizarAlimento = async (req, res) => {
 };
 
 // POST /api/alimentos/menu-del-dia
-// Generar Menú del Día para tipos de menú configurable (Comida, Desayuno, Entrada, Bebida/Litros, Guarnicion, Postre):
+// Generar Menú del Día SOLO para los tipos administrados en el Menú del Día:
+// Comida, Entrada, Guarnición, Postre, y Bebidas/Aguas/Litros que SÍ aplican a paquete (aplica_paquete = 1).
+// NO afecta Desayunos, Antojitos, Tortas, Molletes, Extras, Otros ni Bebidas con aplica_paquete = 0.
 const guardarMenuDelDia = async (req, res) => {
   const { idsDisponibles } = req.body; // Array de IDs de platillos disponibles para el menú del día
 
   try {
-    const tiposMenuDia = [
+    try { await db.query('ALTER TABLE alimentos ADD COLUMN aplica_paquete TINYINT(1) NOT NULL DEFAULT 1'); } catch (e) {}
+
+    const tiposSinFiltroPaquete = [
       'comida', 'comidas',
-      'desayuno', 'desayunos',
       'entrada', 'entradas',
-      'bebida', 'bebidas', 'litro', 'litros',
-      'guarnicion', 'guarniciones', 'guarnición',
-      'postre', 'postres'
+      'postre', 'postres',
     ];
 
-    // 1. Poner en estado 0 todos los alimentos de las categorías administradas en el menú del día
-    await db.query("UPDATE alimentos SET estado = 0 WHERE LOWER(tipo) IN (?)", [tiposMenuDia]);
+    const tiposBebidasMenuDia = [
+      'bebida', 'bebidas',
+      'agua', 'aguas',
+      'litro', 'litros',
+    ];
+
+    // 1. Poner en estado 0 únicamente los alimentos administrados en el Menú del Día
+    //    (Las bebidas/aguas/litros con aplica_paquete = 0 NO se tocan porque no pertenecen al Menú del Día)
+    await db.query(
+      `UPDATE alimentos
+       SET estado = 0
+       WHERE LOWER(tipo) IN (?)
+          OR LOWER(tipo) LIKE '%guarnic%'
+          OR (LOWER(tipo) IN (?) AND (aplica_paquete = 1 OR aplica_paquete IS NULL))`,
+      [tiposSinFiltroPaquete, tiposBebidasMenuDia]
+    );
 
     // 2. Si se recibieron IDs disponibles, poner en estado 1
     if (Array.isArray(idsDisponibles) && idsDisponibles.length > 0) {
       await db.query(
-        "UPDATE alimentos SET estado = 1 WHERE id IN (?)",
+        'UPDATE alimentos SET estado = 1 WHERE id IN (?)',
         [idsDisponibles]
       );
     }

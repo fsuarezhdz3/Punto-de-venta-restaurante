@@ -13,6 +13,7 @@ import SinMesaModal from '../../components/SinMesaModal';
 import MesasTab from './MesasTab';
 import MenuTab from './MenuTab';
 import OrdenesTab from './OrdenesTab';
+import ComandasTab from './ComandasTab';
 
 function MeseroContent() {
   const {
@@ -94,6 +95,8 @@ function MeseroContent() {
         return <MenuTab />;
       case 'ordenes':
         return <OrdenesTab />;
+      case 'comandas':
+        return <ComandasTab />;
       case 'mesas':
       default:
         return <MesasTab />;

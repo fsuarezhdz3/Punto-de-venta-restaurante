@@ -17,16 +17,37 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../config/api';
 
-// Dimensiones base del lienzo en alta definición (Relación de aspecto estándar 1200 x 1700)
+// Dimensiones base del lienzo en alta definición (Proporción Hoja Tamaño Carta 8.5" x 11" -> 1200 x 1553)
 const CANVAS_W = 1200;
-const CANVAS_H = 1700;
+const CANVAS_H = 1553;
 
-export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = [] }) {
+export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = [], precioPaqueteComida }) {
   const { width: windowWidth = 1000 } = useWindowDimensions() || {};
   const isDesktop = Platform.OS === 'web' && windowWidth >= 950;
 
   // Estado para previsualizar/guardar imagen en móviles tras generar
   const [imagenPreviewModal, setImagenPreviewModal] = useState(null);
+
+  // Precio dinámico del paquete de comida corrida (sincronizado con precios-config)
+  const [precioPaqueteActual, setPrecioPaqueteActual] = useState(() => {
+    const num = Number(precioPaqueteComida);
+    return !isNaN(num) && precioPaqueteComida !== undefined && precioPaqueteComida !== '' ? num : 85;
+  });
+
+  useEffect(() => {
+    const num = Number(precioPaqueteComida);
+    if (!isNaN(num) && precioPaqueteComida !== undefined && precioPaqueteComida !== '') {
+      setPrecioPaqueteActual(num);
+    }
+  }, [precioPaqueteComida]);
+
+  const formatearPrecioPaquete = (val) => {
+    const n = Number(val);
+    if (!isNaN(n) && n >= 0) {
+      return Number.isInteger(n) ? String(n) : n.toFixed(2);
+    }
+    return '85';
+  };
 
   // Ancho del preview interactivo según el tamaño de la pantalla
   const previewWidth = isDesktop
@@ -64,9 +85,12 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
   }, []);
 
   // Función para obtener los platillos activos organizados
-  const obtenerBloquesIniciales = () => {
+  const obtenerBloquesIniciales = (precioOverride) => {
     const dias = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
     const diaActual = dias[new Date().getDay()] || 'HOY';
+    const precioPaqueteStr = formatearPrecioPaquete(
+      precioOverride !== undefined ? precioOverride : precioPaqueteActual
+    );
 
     const activos = (alimentosCat || []).filter((a) => Number(a.estado) === 1);
 
@@ -230,10 +254,10 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
       {
         id: 'paquete',
         nombre: 'Paquete Comida Corrida',
-        titulo: 'PAQUETE COMIDA CORRIDA--$130',
+        titulo: `PAQUETE COMIDA CORRIDA--$${precioPaqueteStr}`,
         texto: 'incluye: 1 Sopa de entrada, 1 Plato fuerte, 2 Guarniciones, 1 Agua de\nsabor, café o té, 1 Postre',
         x: 60,
-        y: 1220,
+        y: 1180,
         width: 800,
         fontSize: 22,
         colorTitulo: '#9C2744',
@@ -252,7 +276,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
             : 'Agua de horchata\nAgua de guayaba\nAgua de maracuya',
         tieneItemsActivos: aguasItems.length > 0,
         x: 60,
-        y: 1350,
+        y: 1310,
         width: 360,
         fontSize: 24,
         colorTitulo: '#9C2744',
@@ -271,7 +295,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
             : 'Carlota de limón\nPastel de tres leches',
         tieneItemsActivos: postresItems.length > 0,
         x: 460,
-        y: 1350,
+        y: 1310,
         width: 360,
         fontSize: 24,
         colorTitulo: '#9C2744',
@@ -303,7 +327,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
   };
 
   // Combinar la plantilla guardada con los alimentos activos de hoy
-  const aplicarDisenoGuardado = (disenoData, initialBlocks) => {
+  const aplicarDisenoGuardado = (disenoData, initialBlocks, precioOverride) => {
     if (!disenoData) return initialBlocks;
 
     if (disenoData.imagen_fondo !== undefined && disenoData.imagen_fondo !== null) {
@@ -326,15 +350,32 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
       return initialBlocks;
     }
 
+    const precioPaqueteStr = formatearPrecioPaquete(
+      precioOverride !== undefined ? precioOverride : precioPaqueteActual
+    );
+
     return initialBlocks.map((b) => {
       const saved = savedMap.get(b.id);
       if (!saved) return b;
 
-      // Preservar títulos y textos guardados por el usuario
-      const tituloFinal =
-        saved.titulo !== undefined && saved.titulo !== null && saved.titulo !== ''
-          ? saved.titulo
-          : b.titulo;
+      // El título principal ("MENÚ DE <DÍA>") siempre se reinicia dinámicamente al día actual
+      // conservando únicamente su posición y estilos guardados.
+      // El título del paquete sincroniza siempre el precio con el configurado en Precios de Paquetes.
+      let tituloFinal;
+      if (b.id === 'titulo') {
+        tituloFinal = b.titulo;
+      } else if (b.id === 'paquete') {
+        if (saved.titulo && /\$\s*\d+(?:\.\d{1,2})?/.test(saved.titulo)) {
+          tituloFinal = saved.titulo.replace(/\$\s*\d+(?:\.\d{1,2})?/, `$${precioPaqueteStr}`);
+        } else {
+          tituloFinal = b.titulo;
+        }
+      } else {
+        tituloFinal =
+          saved.titulo !== undefined && saved.titulo !== null && saved.titulo !== ''
+            ? saved.titulo
+            : b.titulo;
+      }
 
       // Si es un bloque de comida con platillos activos configurados hoy en el Menú del Día,
       // usar automáticamente los platillos de hoy (b.texto).
@@ -354,8 +395,8 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
         ...b,
         titulo: tituloFinal,
         texto: textoFinal,
-        x: typeof saved.x === 'number' ? saved.x : b.x,
-        y: typeof saved.y === 'number' ? saved.y : b.y,
+        x: typeof saved.x === 'number' ? Math.min(CANVAS_W - 60, Math.max(0, saved.x)) : b.x,
+        y: typeof saved.y === 'number' ? Math.min(CANVAS_H - 70, Math.max(0, saved.y)) : b.y,
         width: widthFinal,
         fontSize: typeof saved.fontSize === 'number' ? saved.fontSize : b.fontSize,
         colorTitulo: saved.colorTitulo || b.colorTitulo,
@@ -367,20 +408,42 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
     });
   };
 
-  // Cargar el diseño guardado desde la base de datos
-  const cargarDisenoGuardado = async (iniciales) => {
+  // Cargar el diseño guardado y el precio vigente de comida corrida desde la base de datos
+  const cargarDisenoGuardado = async () => {
     try {
       setCargandoDiseno(true);
-      const res = await fetch(`${API_URL}/alimentos/menu-diseno`);
-      const data = await res.json();
-      if (data && data.ok && data.diseno) {
-        if (data.diseno.imagen_fondo) {
-          setImagenFondo(resolverUrlImagen(data.diseno.imagen_fondo));
+      const [resDiseno, resPrecios] = await Promise.allSettled([
+        fetch(`${API_URL}/alimentos/menu-diseno`).then((r) => r.json()),
+        fetch(`${API_URL}/alimentos/precios-config`).then((r) => r.json()),
+      ]);
+
+      let precioVigente = precioPaqueteActual;
+      if (
+        resPrecios.status === 'fulfilled' &&
+        resPrecios.value?.config &&
+        resPrecios.value.config.precio_paquete_comida !== undefined &&
+        resPrecios.value.config.precio_paquete_comida !== null
+      ) {
+        const pNum = Number(resPrecios.value.config.precio_paquete_comida);
+        if (!isNaN(pNum)) {
+          precioVigente = pNum;
+          setPrecioPaqueteActual(pNum);
+        }
+      }
+
+      const inicialesActualizados = obtenerBloquesIniciales(precioVigente);
+
+      if (resDiseno.status === 'fulfilled' && resDiseno.value?.ok && resDiseno.value.diseno) {
+        const diseno = resDiseno.value.diseno;
+        if (diseno.imagen_fondo) {
+          setImagenFondo(resolverUrlImagen(diseno.imagen_fondo));
         } else {
           setImagenFondo(null);
         }
-        const combinados = aplicarDisenoGuardado(data.diseno, iniciales || obtenerBloquesIniciales());
+        const combinados = aplicarDisenoGuardado(diseno, inicialesActualizados, precioVigente);
         setBloques(combinados);
+      } else {
+        setBloques(inicialesActualizados);
       }
     } catch (err) {
       console.warn('No se pudo cargar el diseño guardado:', err);
@@ -392,9 +455,9 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
   // Recalcular y cargar diseño cuando se abre el modal
   useEffect(() => {
     if (visible) {
-      const iniciales = obtenerBloquesIniciales();
+      const iniciales = obtenerBloquesIniciales(precioPaqueteActual);
       setBloques(iniciales);
-      cargarDisenoGuardado(iniciales);
+      cargarDisenoGuardado();
     }
   }, [visible]);
 
@@ -488,7 +551,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
 
   // Restablecer todas las posiciones y textos al diseño original
   const handleRestablecerDiseno = () => {
-    setBloques(obtenerBloquesIniciales());
+    setBloques(obtenerBloquesIniciales(precioPaqueteActual));
   };
 
   // Actualizar un campo específico del bloque seleccionado
@@ -608,40 +671,72 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
 
-    // 2. Dibujar cada bloque visible
+    // 2. Dibujar cada bloque visible (idéntico a la vista previa renderCanvasPaper)
+    const BLOCK_INSET = 4; // padding: 2 + borderWidth: 2 en canvasBlockItem
     bloques.forEach((b) => {
       if (!b.visible) return;
 
       const fontFam = b.fontFamily === 'serif' ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif';
-      let curY = b.y;
+      const innerX = b.x + BLOCK_INSET;
+      const innerW = Math.max(80, (b.width || 400) - BLOCK_INSET * 2);
+      let curY = b.y + BLOCK_INSET;
 
       // Dibujar Título del bloque si existe
       if (b.titulo && b.titulo.trim()) {
         const titleSize = b.id === 'titulo' ? b.fontSize : Math.round(b.fontSize * 1.35);
-        ctx.font = `bold ${titleSize}px ${fontFam}`;
+        const titleLineHeight = Math.round(titleSize * 1.25);
+        const titleBaselineOffset = Math.round(titleSize * 0.92);
+
+        ctx.font = `900 ${titleSize}px ${fontFam}`;
         ctx.fillStyle = b.colorTitulo || b.color;
         ctx.textAlign = b.align;
 
-        let posX = b.x;
-        if (b.align === 'center') posX = b.x + b.width / 2;
-        else if (b.align === 'right') posX = b.x + b.width;
+        let posX = innerX;
+        if (b.align === 'center') posX = innerX + innerW / 2;
+        else if (b.align === 'right') posX = innerX + innerW;
 
-        ctx.fillText(b.titulo.trim(), posX, curY + titleSize);
-        curY += Math.round(titleSize * 1.35);
+        const titleText = b.titulo.trim();
+        if (ctx.measureText(titleText).width > innerW) {
+          const tWords = titleText.split(/\s+/).filter(Boolean);
+          let curTLine = '';
+          const tLines = [];
+          tWords.forEach((w) => {
+            const test = curTLine ? `${curTLine} ${w}` : w;
+            if (ctx.measureText(test).width <= innerW) {
+              curTLine = test;
+            } else {
+              if (curTLine) tLines.push(curTLine);
+              curTLine = w;
+            }
+          });
+          if (curTLine) tLines.push(curTLine);
+          tLines.forEach((tLine) => {
+            ctx.fillText(tLine, posX, curY + titleBaselineOffset);
+            curY += titleLineHeight;
+          });
+        } else {
+          ctx.fillText(titleText, posX, curY + titleBaselineOffset);
+          curY += titleLineHeight;
+        }
+
+        if (b.texto && b.texto.trim()) {
+          curY += 6; // marginBottom: 6 igual que en la vista previa
+        }
       }
 
       // Dibujar Texto o ítems
       if (b.texto && b.texto.trim()) {
-        ctx.font = `normal ${b.fontSize}px ${fontFam}`;
+        ctx.font = `600 ${b.fontSize}px ${fontFam}`;
         ctx.fillStyle = b.color;
         ctx.textAlign = b.align;
 
-        let posX = b.x;
-        if (b.align === 'center') posX = b.x + b.width / 2;
-        else if (b.align === 'right') posX = b.x + b.width;
+        let posX = innerX;
+        if (b.align === 'center') posX = innerX + innerW / 2;
+        else if (b.align === 'right') posX = innerX + innerW;
 
         const lineas = b.texto.split('\n');
-        const lineHeight = Math.round(b.fontSize * 1.38);
+        const lineHeight = Math.round(b.fontSize * 1.35);
+        const baselineOffset = Math.round(b.fontSize * 0.92);
 
         lineas.forEach((line) => {
           const trimmed = line.trim();
@@ -656,17 +751,17 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
             const itemName = priceMatch[1].trim();
             const itemPrice = priceMatch[2].trim();
 
-            // Calcular ancho disponible para el nombre antes de chocar con el precio
+            // Calcular ancho disponible para el nombre antes de chocar con el precio (paddingRight: 16 en vista previa)
             const priceWidth = Math.ceil(ctx.measureText(itemPrice).width);
-            const spaceBetween = 24; // Separación mínima entre el texto y el precio
-            const maxNameWidth = Math.max(80, (b.width || 400) - priceWidth - spaceBetween);
+            const spaceBetween = 16;
+            const maxNameWidth = Math.max(80, innerW - priceWidth - spaceBetween);
 
             if (ctx.measureText(itemName).width <= maxNameWidth) {
               ctx.textAlign = 'left';
-              ctx.fillText(itemName, b.x, curY + b.fontSize);
+              ctx.fillText(itemName, innerX, curY + baselineOffset);
 
               ctx.textAlign = 'right';
-              ctx.fillText(itemPrice, b.x + b.width, curY + b.fontSize);
+              ctx.fillText(itemPrice, innerX + innerW, curY + baselineOffset);
               curY += lineHeight;
             } else {
               // Salto de línea inteligente si el nombre del platillo es largo para no encimarse con el precio
@@ -688,22 +783,22 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
 
               // Dibujar primera línea con el precio alineado a la derecha
               ctx.textAlign = 'left';
-              ctx.fillText(nameLines[0], b.x, curY + b.fontSize);
+              ctx.fillText(nameLines[0], innerX, curY + baselineOffset);
 
               ctx.textAlign = 'right';
-              ctx.fillText(itemPrice, b.x + b.width, curY + b.fontSize);
+              ctx.fillText(itemPrice, innerX + innerW, curY + baselineOffset);
               curY += lineHeight;
 
               // Dibujar las siguientes líneas del nombre largo respetando el espacio
               for (let i = 1; i < nameLines.length; i++) {
                 ctx.textAlign = 'left';
-                ctx.fillText(nameLines[i], b.x, curY + b.fontSize);
+                ctx.fillText(nameLines[i], innerX, curY + baselineOffset);
                 curY += lineHeight;
               }
             }
           } else {
             // Línea sin precio: verificar si excede el ancho para hacer salto de línea
-            const maxLineWidth = b.width || (CANVAS_W - b.x);
+            const maxLineWidth = innerW;
             if (ctx.measureText(trimmed).width > maxLineWidth) {
               const words = trimmed.split(/\s+/).filter(Boolean);
               let curSubLine = '';
@@ -721,16 +816,15 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
 
               ctx.textAlign = b.align;
               subLines.forEach((sLine) => {
-                ctx.fillText(sLine, posX, curY + b.fontSize);
+                ctx.fillText(sLine, posX, curY + baselineOffset);
                 curY += lineHeight;
               });
             } else {
               ctx.textAlign = b.align;
-              ctx.fillText(trimmed, posX, curY + b.fontSize);
+              ctx.fillText(trimmed, posX, curY + baselineOffset);
               curY += lineHeight;
             }
           }
-          curY += lineHeight;
         });
       }
     });
@@ -739,7 +833,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
   };
 
   // ==========================================
-  // IMPRIMIR MENÚ DEL DÍA (ALTA RESOLUCIÓN)
+  // IMPRIMIR MENÚ DEL DÍA (ALTA RESOLUCIÓN - TAMAÑO CARTA)
   // ==========================================
   const handleImprimirMenu = async () => {
     if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -756,14 +850,17 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
         return;
       }
 
-      // Crear iframe oculto para impresión limpia sin bordes ni elementos del POS
+      // Crear iframe oculto con dimensiones de Hoja Tamaño Carta (8.5in x 11in)
       const printFrame = document.createElement('iframe');
       printFrame.style.position = 'fixed';
       printFrame.style.right = '0';
       printFrame.style.bottom = '0';
-      printFrame.style.width = '0';
-      printFrame.style.height = '0';
+      printFrame.style.width = '8.5in';
+      printFrame.style.height = '11in';
       printFrame.style.border = '0';
+      printFrame.style.opacity = '0';
+      printFrame.style.pointerEvents = 'none';
+      printFrame.style.zIndex = '-1';
 
       document.body.appendChild(printFrame);
 
@@ -777,27 +874,28 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
             <title>Menú del Día - La Cocina de Mi Amá</title>
             <style>
               @page {
-                size: portrait;
-                margin: 0;
+                size: letter portrait;
+                margin: 0mm;
+              }
+              * {
+                box-sizing: border-box;
               }
               html, body {
                 margin: 0;
                 padding: 0;
-                width: 100%;
-                height: 100%;
+                width: 8.5in;
+                height: 11in;
                 background: #FFFFFF;
-                display: flex;
-                justify-content: center;
-                align-items: center;
+                overflow: hidden;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
               }
               img {
-                width: 100%;
-                height: 100%;
-                max-width: 100vw;
-                max-height: 100vh;
-                object-fit: contain;
+                width: 8.5in;
+                height: 11in;
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: fill;
                 display: block;
               }
             </style>
@@ -965,7 +1063,7 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
                   width: b.width,
                   borderColor: isSelected ? '#0D9488' : 'transparent',
                   backgroundColor: isSelected ? 'rgba(13, 148, 136, 0.12)' : 'transparent',
-                  borderWidth: isSelected ? 3 : 1,
+                  borderWidth: 2,
                   borderStyle: isSelected ? 'dashed' : 'solid',
                 },
               ]}
@@ -1999,7 +2097,7 @@ const styles = StyleSheet.create({
   canvasBlockItem: {
     position: 'absolute',
     borderRadius: 6,
-    padding: 3,
+    padding: 2,
   },
   mobileCanvasActionsCard: {
     width: '100%',

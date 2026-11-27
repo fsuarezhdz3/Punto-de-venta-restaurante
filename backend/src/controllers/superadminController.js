@@ -70,45 +70,104 @@ const getDashboardStats = async (req, res) => {
       }
     } catch (pErr) {}
 
-    // 2. Platillos más vendidos (Ranking consolidado por id_alimento y Top 5)
-    const [platilloRows] = await db.query(
+    // 2. Platillos más vendidos (incluyendo entradas y guarniciones enviadas solas sin alimento principal)
+    const [catalogoRows] = await db.query(`SELECT id, nombre, tipo, precio FROM alimentos`);
+    const limpiarNombre = (str = '') =>
+      String(str || '')
+        .replace(/-(barra|comal|cocina|bar)$/i, '')
+        .replace(/^\d+x\s*/i, '')
+        .trim();
+
+    const catalogoPorId = new Map();
+    const catalogoPorNombre = new Map();
+    catalogoRows.forEach((a) => {
+      catalogoPorId.set(Number(a.id), a);
+      const nomLimpio = limpiarNombre(a.nombre).toLowerCase();
+      if (nomLimpio) {
+        catalogoPorNombre.set(nomLimpio, a);
+      }
+    });
+
+    const [pedidosItemsRows] = await db.query(
       `SELECT 
-         COALESCE(ap.id_alimento, a.id) as id_alimento,
-         COALESCE(a.nombre, ap.alimento) as nombre_alimento,
-         ap.alimento as alimento_raw,
-         COUNT(*) as cantidad,
-         SUM(ap.costo) as total,
-         COALESCE(a.tipo, 'Otro') as tipo
+         ap.id_alimento,
+         ap.alimento,
+         ap.entrada,
+         ap.guarnicion1,
+         ap.guarnicion2,
+         ap.bebida,
+         ap.costo
        FROM alimentos_pedidos ap
        INNER JOIN pedidos p ON ap.num_orden = p.num_orden
-       LEFT JOIN alimentos a ON (
-         ap.id_alimento = a.id 
-         OR ap.alimento = a.nombre 
-         OR ap.alimento LIKE CONCAT(a.nombre, '-%')
-       )
-       ${whereClause}
-       GROUP BY COALESCE(ap.id_alimento, a.id), COALESCE(a.nombre, ap.alimento), ap.alimento, a.tipo
-       ORDER BY cantidad DESC, total DESC`,
+       ${whereClause}`,
       queryParams
     );
 
     const rankingMap = {};
-    platilloRows.forEach((row) => {
-      let rawNombre = row.nombre_alimento || row.alimento_raw || '';
-      let cleanNombre = rawNombre.replace(/-(barra|comal|cocina)$/i, '').replace(/^\d+x\s*/i, '').trim();
-      const mapKey = row.id_alimento ? `id_${row.id_alimento}` : `nom_${cleanNombre.toLowerCase()}`;
+    const registrarEnRanking = (idAlim, nombreRaw, tipoFallback, cantidadAdd, montoAdd) => {
+      const cleanNombre = limpiarNombre(nombreRaw);
+      if (!cleanNombre) return;
+
+      let catItem = idAlim ? catalogoPorId.get(Number(idAlim)) : null;
+      if (!catItem) {
+        catItem = catalogoPorNombre.get(cleanNombre.toLowerCase()) || null;
+      }
+
+      const idFinal = catItem ? catItem.id : (idAlim || null);
+      const nombreFinal = catItem ? limpiarNombre(catItem.nombre) : cleanNombre;
+      const tipoFinal = catItem && catItem.tipo ? catItem.tipo : (tipoFallback || 'Otro');
+      const mapKey = idFinal ? `id_${idFinal}` : `nom_${nombreFinal.toLowerCase()}_${tipoFinal.toLowerCase()}`;
 
       if (!rankingMap[mapKey]) {
         rankingMap[mapKey] = {
-          id_alimento: row.id_alimento || null,
-          alimento: cleanNombre,
+          id_alimento: idFinal,
+          alimento: nombreFinal,
           cantidad: 0,
           total: 0,
-          tipo: row.tipo || 'Otro'
+          tipo: tipoFinal,
         };
       }
-      rankingMap[mapKey].cantidad += Number(row.cantidad) || 0;
-      rankingMap[mapKey].total += Number(row.total) || 0;
+      rankingMap[mapKey].cantidad += Number(cantidadAdd) || 1;
+      rankingMap[mapKey].total += Number(montoAdd) || 0;
+    };
+
+    pedidosItemsRows.forEach((row) => {
+      const costoRow = Number(row.costo) || 0;
+      const tieneAlimentoPrincipal = Boolean(row.alimento && limpiarNombre(row.alimento));
+
+      if (tieneAlimentoPrincipal) {
+        registrarEnRanking(row.id_alimento, row.alimento, 'Comida', 1, costoRow);
+      } else {
+        // Comanda enviada sin alimento principal (solo entrada, solo guarnición o solo bebida)
+        const sueltos = [];
+        if (row.entrada && limpiarNombre(row.entrada)) {
+          sueltos.push({ nombre: row.entrada, tipoDefault: 'Entrada' });
+        }
+        if (row.guarnicion1 && limpiarNombre(row.guarnicion1)) {
+          sueltos.push({ nombre: row.guarnicion1, tipoDefault: 'Guarniciones' });
+        }
+        if (row.guarnicion2 && limpiarNombre(row.guarnicion2)) {
+          sueltos.push({ nombre: row.guarnicion2, tipoDefault: 'Guarniciones' });
+        }
+        if (row.bebida && limpiarNombre(row.bebida)) {
+          sueltos.push({ nombre: row.bebida, tipoDefault: 'Bebida' });
+        }
+
+        if (sueltos.length === 1) {
+          registrarEnRanking(null, sueltos[0].nombre, sueltos[0].tipoDefault, 1, costoRow);
+        } else if (sueltos.length > 1) {
+          const preciosCat = sueltos.map((s) => {
+            const c = catalogoPorNombre.get(limpiarNombre(s.nombre).toLowerCase());
+            return c && Number(c.precio) > 0 ? Number(c.precio) : 1;
+          });
+          const sumaPreciosBase = preciosCat.reduce((acc, v) => acc + v, 0) || sueltos.length;
+
+          sueltos.forEach((s, idx) => {
+            const proporcion = costoRow * (preciosCat[idx] / sumaPreciosBase);
+            registrarEnRanking(null, s.nombre, s.tipoDefault, 1, proporcion);
+          });
+        }
+      }
     });
 
     const rankingPlatillos = Object.values(rankingMap).sort((a, b) => b.cantidad - a.cantidad || b.total - a.total);

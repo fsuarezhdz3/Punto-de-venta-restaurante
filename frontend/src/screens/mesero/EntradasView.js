@@ -57,38 +57,67 @@ export default function EntradasView({ onVolverMenu }) {
   // Agregar entrada a la preorden (o incrementar cantidad)
   const handleAgregarEntrada = (item) => {
     setPreorden((prev) => {
+      if (item.tempId) {
+        return prev.map((p) =>
+          p.tempId === item.tempId ? { ...p, cantidad: p.cantidad + 1 } : p
+        );
+      }
       const existe = prev.find((p) => p.id === item.id);
       if (existe) {
         return prev.map((p) =>
-          p.id === item.id ? { ...p, cantidad: p.cantidad + 1 } : p
+          p.tempId === existe.tempId ? { ...p, cantidad: p.cantidad + 1 } : p
         );
       }
-      return [...prev, { ...item, cantidad: 1, comentarios: '' }];
+      return [
+        ...prev,
+        {
+          ...item,
+          tempId: `${item.id}_${Date.now()}_${Math.random()}`,
+          cantidad: 1,
+          comentarios: '',
+        },
+      ];
     });
   };
 
   // Decrementar o eliminar entrada de la preorden
-  const handleDecrementarEntrada = (id) => {
+  const handleDecrementarEntrada = (tempId) => {
     setPreorden((prev) => {
-      const existe = prev.find((p) => p.id === id);
+      const existe = prev.find((p) => p.tempId === tempId);
+      if (!existe) return prev;
       if (existe.cantidad > 1) {
         return prev.map((p) =>
-          p.id === id ? { ...p, cantidad: p.cantidad - 1 } : p
+          p.tempId === tempId ? { ...p, cantidad: p.cantidad - 1 } : p
         );
       }
-      return prev.filter((p) => p.id !== id);
+      return prev.filter((p) => p.tempId !== tempId);
     });
   };
 
   // Eliminar entrada completamente de la preorden
-  const handleEliminarEntrada = (id) => {
-    setPreorden((prev) => prev.filter((p) => p.id !== id));
+  const handleEliminarEntrada = (tempId) => {
+    setPreorden((prev) => prev.filter((p) => p.tempId !== tempId));
+  };
+
+  // Duplicar entrada de la preorden (conservando cantidad y aclaraciones)
+  const handleDuplicarEntrada = (item) => {
+    const copia = {
+      ...item,
+      tempId: `${item.id}_${Date.now()}_${Math.random()}`,
+    };
+    setPreorden((prev) => {
+      const idx = prev.findIndex((p) => p.tempId === item.tempId);
+      const nueva = [...prev];
+      if (idx >= 0) nueva.splice(idx + 1, 0, copia);
+      else nueva.push(copia);
+      return nueva;
+    });
   };
 
   // Actualizar comentario específico de una entrada
-  const handleComentarioEntrada = (id, texto) => {
+  const handleComentarioEntrada = (tempId, texto) => {
     setPreorden((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, comentarios: texto } : p))
+      prev.map((p) => (p.tempId === tempId ? { ...p, comentarios: texto } : p))
     );
   };
 
@@ -186,7 +215,7 @@ export default function EntradasView({ onVolverMenu }) {
           ) : (
             <View style={styles.preordenItemsList}>
               {preorden.map((item) => (
-                <View key={item.id} style={styles.preordenItemCard}>
+                <View key={item.tempId} style={styles.preordenItemCard}>
                   <View style={styles.preordenItemTop}>
                     <View style={styles.preordenItemInfo}>
                       <Text style={styles.preordenItemNombre}>{item.nombre}</Text>
@@ -198,12 +227,12 @@ export default function EntradasView({ onVolverMenu }) {
                     </Text>
                   </View>
 
-                  {/* Controles de Cantidad (+ / -) y Eliminar */}
+                  {/* Controles de Cantidad (+ / -), Duplicar y Eliminar */}
                   <View style={styles.preordenItemBottomRow}>
                     <View style={styles.counterRow}>
                       <TouchableOpacity
                         style={styles.btnCounter}
-                        onPress={() => handleDecrementarEntrada(item.id)}
+                        onPress={() => handleDecrementarEntrada(item.tempId)}
                         activeOpacity={0.7}
                       >
                         <Ionicons name="remove" size={16} color="#0F172A" />
@@ -225,12 +254,20 @@ export default function EntradasView({ onVolverMenu }) {
                       placeholder="Aclaraciones para cocina..."
                       placeholderTextColor="#94A3B8"
                       value={item.comentarios}
-                      onChangeText={(txt) => handleComentarioEntrada(item.id, txt)}
+                      onChangeText={(txt) => handleComentarioEntrada(item.tempId, txt)}
                     />
 
                     <TouchableOpacity
+                      style={styles.btnDuplicatePreordenItem}
+                      onPress={() => handleDuplicarEntrada(item)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="copy-outline" size={18} color="#0D9488" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
                       style={styles.btnDeletePreordenItem}
-                      onPress={() => handleEliminarEntrada(item.id)}
+                      onPress={() => handleEliminarEntrada(item.tempId)}
                       activeOpacity={0.7}
                     >
                       <Ionicons name="trash-outline" size={18} color="#DC2626" />
@@ -502,6 +539,13 @@ const styles = StyleSheet.create({
     height: 36,
     fontSize: 12,
     color: '#0F172A',
+  },
+  btnDuplicatePreordenItem: {
+    padding: 6,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 10,
   },
   btnDeletePreordenItem: {
     padding: 6,
