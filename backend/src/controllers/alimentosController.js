@@ -148,11 +148,12 @@ const actualizarAlimento = async (req, res) => {
     ? Number(precio_antojito)
     : null;
   const aplicaPaqueteVal = (aplica_paquete !== undefined && aplica_paquete !== null)
-    ? (aplica_paquete ? 1 : 0)
-    : 1;
+    ? (Number(aplica_paquete) === 1 || aplica_paquete === true ? 1 : 0)
+    : null;
   const aplicaPaqueteAntojitoVal = (aplica_paquete_antojito !== undefined && aplica_paquete_antojito !== null)
-    ? (aplica_paquete_antojito ? 1 : 0)
-    : 1;
+    ? (Number(aplica_paquete_antojito) === 1 || aplica_paquete_antojito === true ? 1 : 0)
+    : null;
+  const hasCategoriasExtra = categorias_extra !== undefined;
   const categoriasExtraVal = Array.isArray(categorias_extra)
     ? categorias_extra.join(', ')
     : (categorias_extra !== undefined && categorias_extra !== null && String(categorias_extra).trim() !== ''
@@ -164,9 +165,30 @@ const actualizarAlimento = async (req, res) => {
     try { await db.query('ALTER TABLE alimentos ADD COLUMN aplica_paquete_antojito TINYINT(1) NOT NULL DEFAULT 1'); } catch (e) {}
     try { await db.query('ALTER TABLE alimentos ADD COLUMN categorias_extra VARCHAR(255) NULL DEFAULT NULL'); } catch (e) {}
 
+    // Preservar aplica_paquete, aplica_paquete_antojito y categorias_extra si no se enviaron en el body
     await db.query(
-      'UPDATE alimentos SET nombre = ?, tipo = ?, precio = ?, zona = ?, estado = ?, aplica_paquete = ?, aplica_paquete_antojito = ?, categorias_extra = ? WHERE id = ?',
-      [nombre.trim(), tipo.trim(), Number(precio), zonaValida, estadoValido, aplicaPaqueteVal, aplicaPaqueteAntojitoVal, categoriasExtraVal, id]
+      `UPDATE alimentos
+       SET nombre = ?,
+           tipo = ?,
+           precio = ?,
+           zona = ?,
+           estado = ?,
+           aplica_paquete = COALESCE(?, aplica_paquete),
+           aplica_paquete_antojito = COALESCE(?, aplica_paquete_antojito),
+           categorias_extra = CASE WHEN ? = 1 THEN ? ELSE categorias_extra END
+       WHERE id = ?`,
+      [
+        nombre.trim(),
+        tipo.trim(),
+        Number(precio),
+        zonaValida,
+        estadoValido,
+        aplicaPaqueteVal,
+        aplicaPaqueteAntojitoVal,
+        hasCategoriasExtra ? 1 : 0,
+        categoriasExtraVal,
+        id,
+      ]
     );
 
     return res.json({
@@ -209,7 +231,6 @@ const guardarMenuDelDia = async (req, res) => {
     const tiposBebidasMenuDia = [
       'bebida', 'bebidas',
       'agua', 'aguas',
-      'litro', 'litros',
     ];
 
     // 1. Poner en estado 0 únicamente los alimentos administrados en el Menú del Día

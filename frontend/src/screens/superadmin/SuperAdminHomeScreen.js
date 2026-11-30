@@ -179,7 +179,7 @@ export default function SuperAdminHomeScreen() {
     const esValido = (
       t === 'comida' || t === 'comidas' ||
       t === 'entrada' || t === 'entradas' ||
-      t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' || t === 'litro' || t === 'litros' ||
+      t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' ||
       t.includes('guarnic') ||
       t === 'postre' || t === 'postres'
     );
@@ -188,8 +188,7 @@ export default function SuperAdminHomeScreen() {
     // Para bebidas del Menú del Día, SOLO deben mostrarse las que aplican a paquete (los postres no requieren aplica_paquete)
     if (item) {
       const esBebida =
-        t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' ||
-        t === 'litro' || t === 'litros';
+        t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas';
       if (esBebida) {
         const aplica = item.aplica_paquete !== undefined && item.aplica_paquete !== null
           ? Number(item.aplica_paquete) === 1
@@ -257,7 +256,7 @@ export default function SuperAdminHomeScreen() {
   const perteneceACategoriaMenuDia = (item, cat) => {
     if (!item) return false;
     const t = (item.tipo || '').toLowerCase();
-    const esBebida = t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas' || t === 'litro' || t === 'litros';
+    const esBebida = t === 'bebida' || t === 'bebidas' || t === 'agua' || t === 'aguas';
     const esPostre = t === 'postre' || t === 'postres';
 
     // En bebidas del Menú del Día, SOLO deben mostrarse las que aplican a paquete (los postres no requieren aplica_paquete)
@@ -3269,7 +3268,7 @@ export default function SuperAdminHomeScreen() {
                 />
               </View>
 
-              {Boolean((formTipo || '').toLowerCase().includes('bebida') || (formTipo || '').toLowerCase().includes('litro') || (formTipo || '').toLowerCase().includes('postre')) ? (
+              {Boolean((formTipo || '').toLowerCase().includes('bebida') || (formTipo || '').toLowerCase().includes('postre')) ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, padding: 10, backgroundColor: '#F0FDFA', borderRadius: 8, borderWidth: 1, borderColor: '#CCFBF1' }}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
                     <Text style={{ fontSize: 13, color: '#0F766E', fontWeight: '700' }}>
