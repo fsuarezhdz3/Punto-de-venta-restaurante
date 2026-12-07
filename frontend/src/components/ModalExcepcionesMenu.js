@@ -72,7 +72,7 @@ export default function ModalExcepcionesMenu({ visible, onClose, alimentosCat = 
       setBusqueda('');
       setErrorMsg('');
     }
-  }, [visible, alimentosCat]);
+  }, [visible]);
 
   const itemsElegibles = useMemo(
     () => (alimentosCat || []).filter(esElegibleMenuDia),
@@ -105,6 +105,13 @@ export default function ModalExcepcionesMenu({ visible, onClose, alimentosCat = 
     setExcepcionesMap((prev) => ({
       ...prev,
       [id]: !prev[id],
+    }));
+  };
+
+  const setExcepcionValor = (id, valor) => {
+    setExcepcionesMap((prev) => ({
+      ...prev,
+      [id]: Boolean(valor),
     }));
   };
 
@@ -231,13 +238,15 @@ export default function ModalExcepcionesMenu({ visible, onClose, alimentosCat = 
                 const esExcepcion = !!excepcionesMap[item.id];
                 const activoHoy = Number(item.estado) === 1;
                 return (
-                  <TouchableOpacity
+                  <View
                     key={item.id}
                     style={[styles.itemRow, esExcepcion && styles.itemRowExcepcion]}
-                    onPress={() => toggleExcepcion(item.id)}
-                    activeOpacity={0.75}
                   >
-                    <View style={{ flex: 1, paddingRight: 10 }}>
+                    <TouchableOpacity
+                      style={{ flex: 1, paddingRight: 10 }}
+                      onPress={() => toggleExcepcion(item.id)}
+                      activeOpacity={0.75}
+                    >
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                         <Text style={styles.itemNombre}>{item.nombre}</Text>
                         {activoHoy && (
@@ -254,16 +263,16 @@ export default function ModalExcepcionesMenu({ visible, onClose, alimentosCat = 
                       <Text style={styles.itemSub}>
                         {item.tipo} • ${item.precio}.00
                       </Text>
-                    </View>
+                    </TouchableOpacity>
 
                     <Switch
                       value={esExcepcion}
-                      onValueChange={() => toggleExcepcion(item.id)}
+                      onValueChange={(val) => setExcepcionValor(item.id, val)}
                       trackColor={{ false: '#CBD5E1', true: '#DDD6FE' }}
                       thumbColor={esExcepcion ? '#7C3AED' : '#64748B'}
                       style={Platform.OS === 'web' ? { cursor: 'pointer' } : undefined}
                     />
-                  </TouchableOpacity>
+                  </View>
                 );
               })
             )}
