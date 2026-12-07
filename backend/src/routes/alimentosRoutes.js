@@ -7,6 +7,7 @@ const {
   crearAlimento,
   actualizarAlimento,
   guardarMenuDelDia,
+  guardarExcepcionesDiseno,
   actualizarPreciosMasivo,
   getMenuDiseno,
   guardarMenuDiseno,
@@ -44,5 +45,8 @@ router.put('/:id', actualizarAlimento);
 
 // POST /api/alimentos/menu-del-dia - Actualizar disponibilidad de Comidas del día
 router.post('/menu-del-dia', guardarMenuDelDia);
+
+// POST /api/alimentos/excepciones-diseno - Actualizar alimentos ocultos en plantilla de Diseñar Imagen
+router.post('/excepciones-diseno', guardarExcepcionesDiseno);
 
 module.exports = router;

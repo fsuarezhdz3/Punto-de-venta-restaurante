@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS alimentos (
     aplica_paquete_antojito TINYINT(1) NOT NULL DEFAULT 1,
     zona ENUM('barra', 'cocina', 'comal') NOT NULL DEFAULT 'cocina', -- Zonas de preparación
     categorias_extra VARCHAR(255) NULL DEFAULT NULL,                 -- Categorías a las que aplica si es tipo Extra
+    excepcion_diseno BOOLEAN NOT NULL DEFAULT FALSE,                 -- Si es TRUE, no aparece en la plantilla de Diseñar Imagen aunque esté en Menú del Día
     estado BOOLEAN NOT NULL DEFAULT TRUE
 );
 

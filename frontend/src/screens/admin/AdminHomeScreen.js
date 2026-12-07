@@ -24,6 +24,7 @@ import { AuthContext } from '../../context/AuthContext';
 import { API_URL } from '../../config/api';
 import ModalTicketPreview from '../../components/ModalTicketPreview';
 import ModalGeneradorMenu from '../../components/ModalGeneradorMenu';
+import ModalExcepcionesMenu from '../../components/ModalExcepcionesMenu';
 import { CATEGORIAS_CON_EXTRAS } from '../../utils/extrasHelper';
 
 // Helper para remover sufijo de zona en la UI
@@ -44,8 +45,9 @@ export default function AdminHomeScreen() {
   const [ticketComandaSeleccionada, setTicketComandaSeleccionada] = useState(null);
   const [ticketOpcionesCobro, setTicketOpcionesCobro] = useState({});
 
-  // Modal Diseñador de Imagen del Menú del Día
+  // Modal Diseñador de Imagen del Menú del Día y Excepciones
   const [modalGeneradorVisible, setModalGeneradorVisible] = useState(false);
+  const [modalExcepcionesVisible, setModalExcepcionesVisible] = useState(false);
 
   const abrirTicketModal = async (ord, opciones = {}) => {
     let comandaConPagos = { ...ord };
@@ -280,6 +282,10 @@ export default function AdminHomeScreen() {
         setModalGeneradorVisible(false);
         return true;
       }
+      if (modalExcepcionesVisible) {
+        setModalExcepcionesVisible(false);
+        return true;
+      }
       if (alimentoModalVisible) {
         setAlimentoModalVisible(false);
         return true;
@@ -349,6 +355,7 @@ export default function AdminHomeScreen() {
   }, [
     modalTicketVisible,
     modalGeneradorVisible,
+    modalExcepcionesVisible,
     alimentoModalVisible,
     modalMasivoVisible,
     cobroModalVisible,
@@ -1860,6 +1867,21 @@ export default function AdminHomeScreen() {
             <View style={[styles.menuDiaVerHeaderRow, isMobile && styles.menuDiaVerHeaderRowMobile]}>
               <Text style={styles.menuDiaVerTitle}>Platillos del Menú de Hoy:</Text>
               <View style={[styles.menuDiaVerActions, isMobile && styles.menuDiaVerActionsMobile]}>
+                <TouchableOpacity
+                  style={[
+                    styles.btnBotonEntrarEditarMenu,
+                    { backgroundColor: '#7C3AED' },
+                    isMobile && styles.btnBotonEntrarEditarMenuMobile
+                  ]}
+                  onPress={() => setModalExcepcionesVisible(true)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="eye-off-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={[styles.btnBotonEntrarEditarMenuText, isMobile && styles.btnBotonEntrarEditarMenuTextMobile]}>
+                    Excepciones
+                  </Text>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   style={[
                     styles.btnBotonEntrarEditarMenu,
@@ -3980,6 +4002,14 @@ export default function AdminHomeScreen() {
         onClose={() => setModalGeneradorVisible(false)}
         alimentosCat={alimentosCat}
         precioPaqueteComida={configPrecioComida}
+      />
+
+      {/* MODAL EXCEPCIONES DEL DISEÑO DE MENÚ */}
+      <ModalExcepcionesMenu
+        visible={modalExcepcionesVisible}
+        onClose={() => setModalExcepcionesVisible(false)}
+        alimentosCat={alimentosCat}
+        onSaved={cargarCatalogoAlimentos}
       />
     </SafeAreaView>
   );

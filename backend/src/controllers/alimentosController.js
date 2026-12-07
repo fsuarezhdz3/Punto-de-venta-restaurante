@@ -528,6 +528,40 @@ const actualizarPreciosConfig = async (req, res) => {
   }
 };
 
+// POST /api/alimentos/excepciones-diseno
+// Guardar alimentos excluidos de la plantilla de Diseñar Imagen (excepcion_diseno = 1)
+const guardarExcepcionesDiseno = async (req, res) => {
+  const { idsExcepciones } = req.body;
+
+  if (!Array.isArray(idsExcepciones)) {
+    return res.status(400).json({ error: 'Debes enviar un arreglo válido de idsExcepciones.' });
+  }
+
+  try {
+    const idsLimpios = idsExcepciones
+      .map((id) => Number(id))
+      .filter((id) => !isNaN(id) && id > 0);
+
+    await db.query('UPDATE alimentos SET excepcion_diseno = 0');
+
+    if (idsLimpios.length > 0) {
+      await db.query(
+        'UPDATE alimentos SET excepcion_diseno = 1 WHERE id IN (?)',
+        [idsLimpios]
+      );
+    }
+
+    return res.json({
+      ok: true,
+      mensaje: 'Excepciones del diseño de menú actualizadas correctamente',
+      total_excepciones: idsLimpios.length,
+    });
+  } catch (error) {
+    console.error('Error al actualizar excepciones de diseño:', error);
+    return res.status(500).json({ error: 'Error interno al actualizar las excepciones de diseño' });
+  }
+};
+
 module.exports = {
   getAlimentos,
   getAlimentosPorCategoria,
@@ -535,6 +569,7 @@ module.exports = {
   crearAlimento,
   actualizarAlimento,
   guardarMenuDelDia,
+  guardarExcepcionesDiseno,
   actualizarPreciosMasivo,
   getMenuDiseno,
   guardarMenuDiseno,

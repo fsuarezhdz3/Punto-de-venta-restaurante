@@ -25,6 +25,7 @@ import { AuthContext } from '../../context/AuthContext';
 import { API_URL } from '../../config/api';
 import ModalTicketPreview from '../../components/ModalTicketPreview';
 import ModalGeneradorMenu from '../../components/ModalGeneradorMenu';
+import ModalExcepcionesMenu from '../../components/ModalExcepcionesMenu';
 import ModalCalendarioRango from '../../components/ModalCalendarioRango';
 import { CATEGORIAS_CON_EXTRAS } from '../../utils/extrasHelper';
 
@@ -48,6 +49,7 @@ export default function SuperAdminHomeScreen() {
 
   // Modal Diseñador de Imagen del Menú del Día
   const [modalGeneradorVisible, setModalGeneradorVisible] = useState(false);
+  const [modalExcepcionesVisible, setModalExcepcionesVisible] = useState(false);
 
   const abrirTicketModal = async (ord, opciones = {}) => {
     let comandaConPagos = { ...ord };
@@ -315,6 +317,10 @@ export default function SuperAdminHomeScreen() {
         setModalGeneradorVisible(false);
         return true;
       }
+      if (modalExcepcionesVisible) {
+        setModalExcepcionesVisible(false);
+        return true;
+      }
       if (modalRankingVisible) {
         setModalRankingVisible(false);
         return true;
@@ -376,6 +382,7 @@ export default function SuperAdminHomeScreen() {
   }, [
     modalTicketVisible,
     modalGeneradorVisible,
+    modalExcepcionesVisible,
     modalRankingVisible,
     modalCorteDetalleVisible,
     modalCuentaVisible,
@@ -1915,6 +1922,21 @@ export default function SuperAdminHomeScreen() {
             <View style={[styles.menuDiaVerHeaderRow, isMobile && styles.menuDiaVerHeaderRowMobile]}>
               <Text style={styles.menuDiaVerTitle}>Platillos del Menú de Hoy:</Text>
               <View style={[styles.menuDiaVerActions, isMobile && styles.menuDiaVerActionsMobile]}>
+                <TouchableOpacity
+                  style={[
+                    styles.btnBotonEntrarEditarMenu,
+                    { backgroundColor: '#7C3AED' },
+                    isMobile && styles.btnBotonEntrarEditarMenuMobile
+                  ]}
+                  onPress={() => setModalExcepcionesVisible(true)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="eye-off-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={[styles.btnBotonEntrarEditarMenuText, isMobile && styles.btnBotonEntrarEditarMenuTextMobile]}>
+                    Excepciones
+                  </Text>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   style={[
                     styles.btnBotonEntrarEditarMenu,
@@ -3995,6 +4017,14 @@ export default function SuperAdminHomeScreen() {
         onClose={() => setModalGeneradorVisible(false)}
         alimentosCat={catalogoAlimentos}
         precioPaqueteComida={configPrecioComida}
+      />
+
+      {/* MODAL EXCEPCIONES DEL DISEÑO DE MENÚ */}
+      <ModalExcepcionesMenu
+        visible={modalExcepcionesVisible}
+        onClose={() => setModalExcepcionesVisible(false)}
+        alimentosCat={catalogoAlimentos}
+        onSaved={cargarCatalogoAlimentos}
       />
 
       {/* MODAL DE CALENDARIO INTERACTIVO DE RANGO DE FECHAS */}

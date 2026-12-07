@@ -92,7 +92,9 @@ export default function ModalGeneradorMenu({ visible, onClose, alimentosCat = []
       precioOverride !== undefined ? precioOverride : precioPaqueteActual
     );
 
-    const activos = (alimentosCat || []).filter((a) => Number(a.estado) === 1);
+    const activos = (alimentosCat || []).filter(
+      (a) => Number(a.estado) === 1 && Number(a.excepcion_diseno || 0) !== 1
+    );
 
     const limpiar = (str = '') =>
       str.replace(/-(barra|comal|cocina)$/i, '').replace(/^\d+x\s*/i, '').trim();
